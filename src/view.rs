@@ -1322,13 +1322,7 @@ fn tile(
         rect.w > rect.h * 1.2
             && !(state.grid().all_names && state.preferences.show_drawer_app_names),
     );
-    if dock.is_none()
-        && !state.apps_home
-        && state
-            .preferences
-            .favorites(&state.inventory.apps)
-            .contains(&app.id)
-    {
+    if dock.is_none() && !state.apps_home && state.favorite_ids().contains(&app.id) {
         favorite_badge(out, assets, rect, favorite_color);
     }
     if state.moving.as_ref() == Some(&app.id) {
@@ -4913,12 +4907,7 @@ fn options(out: &mut Scene, state: &State, assets: &Assets, id: &str, anchor: Op
     let app = state.inventory.apps.iter().find(|app| app.id == id);
     // Without a favorites dock there is nothing to add an app to.
     let favorites = !state.apps_home;
-    let favorite = favorites
-        && state
-            .preferences
-            .favorites(&state.inventory.apps)
-            .iter()
-            .any(|item| item == id);
+    let favorite = favorites && state.favorite_ids().iter().any(|item| item == id);
     let deletable = if background {
         state.can_delete_background(id) && state.deleting_wallpaper.is_none()
     } else {

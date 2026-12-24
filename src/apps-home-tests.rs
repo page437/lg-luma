@@ -1,6 +1,6 @@
 //! The app grid as Home: every app as a card, in four sizes, without widgets or a dock.
 use crate::{
-    model::{App, Inventory, Preferences, TileShape, TileSize},
+    model::{App, AppSorting, Inventory, Preferences, TileShape, TileSize},
     renderer::Draw,
     state::{Direction, Page, Rect, State, Target},
     view,
@@ -147,4 +147,43 @@ fn app_options_offer_no_favorites_without_a_dock() {
     let panel = scene.modal.unwrap();
     let last = scene.controls.last().unwrap().rect;
     assert!((panel.y + panel.h - last.y - last.h - 16.).abs() < 1.);
+}
+
+#[test]
+fn order_follows_usage_or_the_alphabet_and_never_favorites() {
+    let brands = [
+        ("netflix", "Netflix"),
+        ("com.apple.appletv", "Apple TV"),
+        ("com.example.radio", "Radio"),
+        ("com.example.chess", "Chess"),
+    ];
+    // None used to pin the built-in brands first; a list saved by an older version is ignored too.
+    for favorites in [None, Some(vec!["netflix".to_string()])] {
+        let mut state = State::new(Preferences {
+            favorites,
+            app_sorting: AppSorting::Usage,
+            app_launch_counts: [("com.example.radio".to_string(), 3)].into(),
+            reduced_motion: true,
+            ..Default::default()
+        });
+        state.use_apps_home();
+        state.set_inventory(
+            Inventory {
+                apps: brands.iter().map(|(id, name)| App::new(id, name)).collect(),
+                inputs: vec![],
+            },
+            None,
+        );
+        let titles = |state: &State| -> Vec<String> {
+            state
+                .drawer_apps()
+                .iter()
+                .map(|app| app.title.clone())
+                .collect()
+        };
+        assert_eq!(titles(&state), ["Radio", "Apple TV", "Chess", "Netflix"]);
+        state.preferences.app_sorting = AppSorting::Alphabetical;
+        assert_eq!(titles(&state), ["Apple TV", "Chess", "Netflix", "Radio"]);
+        assert!(state.favorite_ids().is_empty());
+    }
 }

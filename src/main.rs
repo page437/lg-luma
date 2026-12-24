@@ -597,7 +597,7 @@ fn web_library(state: &State) -> web_settings::Library {
                 title: app.title.clone(),
             })
             .collect(),
-        favorites: state.preferences.favorites(&state.inventory.apps),
+        favorites: state.favorite_ids(),
         hidden: state.preferences.hidden.clone(),
     }
 }

@@ -1002,7 +1002,7 @@ impl State {
     }
 
     fn app_list(&self, drawer: bool) -> Vec<&App> {
-        let ids = self.preferences.favorites(&self.inventory.apps);
+        let ids = self.favorite_ids();
         let dock = if drawer { self.dock_apps() } else { vec![] };
         let mut apps: Vec<_> = self
             .inventory
@@ -1023,9 +1023,16 @@ impl State {
         apps
     }
 
+    /// Without a favorites dock nothing is pinned, not even the built-in default brands.
+    pub fn favorite_ids(&self) -> Vec<String> {
+        if self.apps_home {
+            return vec![];
+        }
+        self.preferences.favorites(&self.inventory.apps)
+    }
+
     pub fn favorite_apps(&self) -> Vec<&App> {
-        self.preferences
-            .favorites(&self.inventory.apps)
+        self.favorite_ids()
             .iter()
             .filter(|id| !self.preferences.hidden.contains(id))
             .filter_map(|id| self.inventory.apps.iter().find(|app| &app.id == id))
@@ -2569,7 +2576,7 @@ impl State {
             return vec![];
         }
         if let Some(id) = self.moving.clone() {
-            let mut ids = self.preferences.favorites(&self.inventory.apps);
+            let mut ids = self.favorite_ids();
             let slots: Vec<_> = ids
                 .iter()
                 .enumerate()
@@ -3718,7 +3725,7 @@ impl State {
         }
         let old_ids: Vec<_> = self.apps().iter().map(|app| app.id.clone()).collect();
         let index = old_ids.iter().position(|item| item == &id).unwrap_or(0);
-        let mut favorites = self.preferences.favorites(&self.inventory.apps);
+        let mut favorites = self.favorite_ids();
         favorites.retain(|item| item != &id);
         self.preferences.favorites = Some(favorites);
         self.preferences.hidden.retain(|item| item != &id);
@@ -4093,7 +4100,7 @@ impl State {
                 next_favorites.push(id);
             }
         }
-        let current = self.preferences.favorites(&self.inventory.apps);
+        let current = self.favorite_ids();
         next_favorites.extend(current.iter().filter(|id| !known(id)).cloned());
         let mut next_hidden: Vec<String> = Vec::new();
         for id in hidden.into_iter().filter(known) {
@@ -5690,7 +5697,7 @@ impl State {
                 self.panel_started = None;
                 let old_ids: Vec<_> = self.apps().iter().map(|a| a.id.clone()).collect();
                 let old_index = old_ids.iter().position(|item| item == &id).unwrap_or(0);
-                let mut favorites = self.preferences.favorites(&self.inventory.apps);
+                let mut favorites = self.favorite_ids();
                 let title = self
                     .inventory
                     .apps
