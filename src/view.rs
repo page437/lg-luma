@@ -1160,13 +1160,19 @@ fn corner_menu(out: &mut Scene, state: &State, assets: &Assets) {
 
 fn drawer_label(assets: &Assets, app: &App, rect: Rect, grid: Grid, focused: bool) -> Draw {
     let size = grid.name_size;
-    let (label, style) = assets.fit_line(&app.title, text(size, 550, -0.02), rect.w, size);
+    // Names may use most of the gap beside narrow cards.
+    let width = if grid.all_names {
+        grid.pitch_x - 8.
+    } else {
+        rect.w
+    };
+    let (label, style) = assets.fit_line(&app.title, text(size, 550, -0.02), width, size);
     Draw::Text(
         label,
         Rect::new(
-            rect.x,
+            rect.x + (rect.w - width) / 2.,
             rect.y + rect.h + grid.name_top,
-            rect.w,
+            width,
             DRAWER_NAME_HEIGHT * size / 22.,
         ),
         style,
@@ -1265,14 +1271,18 @@ fn tile(
     }
     let start = out.draw.len();
     let focused = state.focus == target;
-    let scale = rect.h / HOME_TILE_HEIGHT;
-    let radius = (APP_CARD_RADIUS * scale).max(13.);
+    let scale = (rect.h / HOME_TILE_HEIGHT).min(rect.w / HOME_TILE_WIDTH);
     let card = rect;
     // Small cards need a clearer focus than the ring alone. Hit testing keeps the layout size.
     let rect = if focused && state.apps_home {
         rect.inset(-6. * scale.max(0.6))
     } else {
         rect
+    };
+    let radius = if state.apps_home && dock.is_none() {
+        state.preferences.tile_shape.radius(rect.w.min(rect.h))
+    } else {
+        APP_CARD_RADIUS
     };
     out.shadow(
         rect,
@@ -1289,7 +1299,8 @@ fn tile(
         state.preferences.language,
         radius,
         rect,
-        !(state.grid().all_names && state.preferences.show_drawer_app_names),
+        rect.w > rect.h * 1.2
+            && !(state.grid().all_names && state.preferences.show_drawer_app_names),
     );
     if dock.is_none()
         && !state.apps_home
@@ -1499,7 +1510,12 @@ pub(crate) fn app_face_inset(
     out.border(rect, radius, 1., c(0xffffff, 0.063));
     if let Some(brand) = logo {
         let (ratio, height) = brand.artwork_size();
-        let height = height * rect.h / HOME_TILE_HEIGHT;
+        let (ratio, height) = if rect.w > rect.h * 1.2 {
+            (ratio, height * rect.h / HOME_TILE_HEIGHT)
+        } else {
+            // Square, round and upright cards: the width limits a logo, so use more of it.
+            ((ratio * 1.15).min(0.78), rect.w * 0.6)
+        };
         let mut logo_rect = Rect::new(
             rect.x + rect.w * (1. - ratio) / 2.,
             rect.y + (rect.h - height) / 2.,
@@ -1519,7 +1535,7 @@ pub(crate) fn app_face_inset(
             true,
         );
     } else if !installed {
-        if label || app.brand != "generic" {
+        if label || (app.brand != "generic" && rect.w > rect.h * 1.2) {
             brand_mark(out, assets, app, visible, language);
         } else {
             let size = visible.h * 0.36;
@@ -2606,16 +2622,20 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
         };
         if state.section == index && state.subpage.is_some() {
             let nested_path = match &state.subpage {
-                Some(Subpage::AppDrawerStyle | Subpage::AppSorting | Subpage::TileSize) => {
-                    Some(vec![
-                        language.t("appDrawer"),
-                        language.t(match state.subpage {
-                            Some(Subpage::AppDrawerStyle) => "style",
-                            Some(Subpage::TileSize) => "tileSize",
-                            _ => "sorting",
-                        }),
-                    ])
-                }
+                Some(
+                    Subpage::AppDrawerStyle
+                    | Subpage::AppSorting
+                    | Subpage::TileSize
+                    | Subpage::TileShape,
+                ) => Some(vec![
+                    language.t("appDrawer"),
+                    language.t(match state.subpage {
+                        Some(Subpage::AppDrawerStyle) => "style",
+                        Some(Subpage::TileSize) => "tileSize",
+                        Some(Subpage::TileShape) => "tileShape",
+                        _ => "sorting",
+                    }),
+                ]),
                 Some(Subpage::SwitcherStyle) => Some(vec![
                     language.t("appSwitcher"),
                     language.t("switcherAnimation"),
@@ -2699,6 +2719,7 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
                 Some(Subpage::AppSorting) => language.t("sorting"),
                 Some(Subpage::AppDrawerStyle) => language.t("style"),
                 Some(Subpage::TileSize) => language.t("tileSize"),
+                Some(Subpage::TileShape) => language.t("tileShape"),
                 Some(Subpage::AppDrawer) => language.t("appDrawer"),
                 Some(Subpage::AppSwitcher) => language.t("appSwitcher"),
                 Some(Subpage::TextRendering) => language.t("textRendering"),
@@ -3140,6 +3161,13 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                             true,
                         ),
                         (
+                            crate::state::TILE_SHAPE_SETTING,
+                            "tileShape",
+                            "generic",
+                            language.t(state.preferences.tile_shape.label_key()),
+                            true,
+                        ),
+                        (
                             15,
                             "style",
                             "panels-top-left",
@@ -3178,7 +3206,9 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                     ]
                     .into_iter()
                     .filter(|(index, ..)| match *index {
-                        crate::state::TILE_SIZE_SETTING => apps_home,
+                        crate::state::TILE_SIZE_SETTING | crate::state::TILE_SHAPE_SETTING => {
+                            apps_home
+                        }
                         15 | crate::state::SMOOTH_DRAWER_FADE_SETTING => !apps_home,
                         _ => true,
                     })
@@ -3343,6 +3373,16 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                         language.t(style.label_key()),
                         None,
                         style == state.preferences.app_drawer_style,
+                    )
+                })
+                .collect(),
+            Subpage::TileShape => crate::model::TileShape::ALL
+                .into_iter()
+                .map(|shape| {
+                    (
+                        language.t(shape.label_key()),
+                        None,
+                        shape == state.preferences.tile_shape,
                     )
                 })
                 .collect(),

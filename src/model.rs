@@ -211,6 +211,63 @@ impl AppDrawerStyle {
     }
 }
 
+/// Card outline in the app grid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TileShape {
+    #[default]
+    Square,
+    Rounded,
+    Circle,
+    Oval,
+    Wide,
+    Portrait,
+}
+
+impl TileShape {
+    pub const ALL: [Self; 6] = [
+        Self::Square,
+        Self::Rounded,
+        Self::Circle,
+        Self::Oval,
+        Self::Wide,
+        Self::Portrait,
+    ];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Square => "tileSquare",
+            Self::Rounded => "tileRounded",
+            Self::Circle => "tileCircle",
+            Self::Oval => "tileOval",
+            Self::Wide => "tileWide",
+            Self::Portrait => "tilePortrait",
+        }
+    }
+
+    /// Height for a width of 1.
+    pub fn aspect(self) -> f32 {
+        match self {
+            Self::Square | Self::Rounded | Self::Circle => 1.,
+            Self::Oval | Self::Wide => {
+                crate::state::HOME_TILE_HEIGHT / crate::state::HOME_TILE_WIDTH
+            }
+            Self::Portrait => 1.25,
+        }
+    }
+
+    /// Corner radius of a card with this shorter side.
+    pub fn radius(self, side: f32) -> f32 {
+        side * match self {
+            Self::Square => 0.13,
+            Self::Rounded => 0.3,
+            Self::Circle | Self::Oval => 0.5,
+            Self::Wide => 0.15,
+            Self::Portrait => 0.12,
+        }
+    }
+}
+
 /// Card size in the app grid; smaller cards show more apps at once.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -563,6 +620,7 @@ pub struct Preferences {
     pub app_drawer_style: AppDrawerStyle,
     pub show_drawer_app_names: bool,
     pub tile_size: TileSize,
+    pub tile_shape: TileShape,
     /// The drawer grid turns opaque at 70% of its motion, which keeps the animation at 60 fps
     /// on webOS 5 TVs; off, it fades in over the whole motion.
     pub smooth_drawer_fade: bool,
@@ -660,6 +718,7 @@ impl Default for Preferences {
             app_drawer_style: AppDrawerStyle::default(),
             show_drawer_app_names: false,
             tile_size: TileSize::default(),
+            tile_shape: TileShape::default(),
             smooth_drawer_fade: true,
             keyboard_keycode_text: false,
             app_launch_counts: BTreeMap::new(),

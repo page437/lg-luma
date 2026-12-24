@@ -56,6 +56,7 @@ pub const TV_INPUT_ROW: usize = 18;
 /// App drawer row: the grid turns opaque before the motion ends (smooth_drawer_fade).
 pub const SMOOTH_DRAWER_FADE_SETTING: usize = 19;
 pub const TILE_SIZE_SETTING: usize = 25;
+pub const TILE_SHAPE_SETTING: usize = 26;
 pub const APPS_COLUMNS: usize = 6;
 
 /// Card geometry of the app grid.
@@ -340,6 +341,7 @@ pub enum Subpage {
     AppSorting,
     AppDrawerStyle,
     TileSize,
+    TileShape,
     AppDrawer,
     AppSwitcher,
     SwitcherStyle,
@@ -1116,7 +1118,7 @@ impl State {
     }
 
     pub fn grid(&self) -> Grid {
-        use crate::model::TileSize;
+        use crate::model::{TileShape, TileSize};
         let names = self.preferences.show_drawer_app_names;
         if !self.apps_home {
             return Grid {
@@ -1136,9 +1138,17 @@ impl State {
             TileSize::Small => (10, 22., 17.),
             TileSize::Tiny => (12, 20., 15.),
         };
+        // Taller cards get narrower, so a page still shows about as many apps.
+        let shape = self.preferences.tile_shape;
+        let columns = columns
+            + match shape {
+                TileShape::Wide | TileShape::Oval => 0,
+                TileShape::Square | TileShape::Rounded | TileShape::Circle => 2,
+                TileShape::Portrait => 4,
+            };
         let strip = HOME_STRIP_RIGHT - HOME_STRIP_LEFT;
         let width = (strip - gap * (columns - 1) as f32) / columns as f32;
-        let height = width * HOME_TILE_HEIGHT / HOME_TILE_WIDTH;
+        let height = width * shape.aspect();
         let name_top = 9.;
         Grid {
             columns,
@@ -2157,6 +2167,10 @@ impl State {
                 self.subpage = Some(Subpage::AppDrawer);
                 Target::Setting(15)
             }
+            Some(Subpage::TileShape) => {
+                self.subpage = Some(Subpage::AppDrawer);
+                Target::Setting(TILE_SHAPE_SETTING)
+            }
             Some(Subpage::TileSize) => {
                 self.subpage = Some(Subpage::AppDrawer);
                 Target::Setting(TILE_SIZE_SETTING)
@@ -2908,6 +2922,7 @@ impl State {
                     ) => 2,
                     Some(Subpage::SwitcherStyle) => crate::model::SwitcherStyle::ALL.len(),
                     Some(Subpage::TileSize) => crate::model::TileSize::ALL.len(),
+                    Some(Subpage::TileShape) => crate::model::TileShape::ALL.len(),
                     Some(Subpage::WeatherIcons) => crate::model::WeatherIconStyle::ALL.len(),
                     Some(Subpage::InputIcons(_)) => crate::model::INPUT_ICONS.len() + 1,
                     Some(Subpage::RemoteShortcut) => crate::web_settings::SHORTCUT_OPTIONS.len(),
@@ -5271,6 +5286,18 @@ impl State {
                         self.panel_started = (!self.preferences.reduced_motion).then(Instant::now);
                         return vec![];
                     }
+                    TILE_SHAPE_SETTING => {
+                        self.subpage = Some(Subpage::TileShape);
+                        self.focus = Target::Choice(
+                            crate::model::TileShape::ALL
+                                .iter()
+                                .position(|shape| *shape == self.preferences.tile_shape)
+                                .unwrap_or(0),
+                        );
+                        self.scroll = 0.;
+                        self.animate_panel();
+                        return vec![];
+                    }
                     TILE_SIZE_SETTING => {
                         self.subpage = Some(Subpage::TileSize);
                         self.focus = Target::Choice(
@@ -5474,6 +5501,12 @@ impl State {
                     Some(Subpage::AppDrawerStyle) => {
                         self.preferences.app_drawer_style =
                             crate::model::AppDrawerStyle::ALL[index.min(1)];
+                    }
+                    Some(Subpage::TileShape) => {
+                        let Some(&shape) = crate::model::TileShape::ALL.get(index) else {
+                            return vec![];
+                        };
+                        self.preferences.tile_shape = shape;
                     }
                     Some(Subpage::TileSize) => {
                         let Some(&size) = crate::model::TileSize::ALL.get(index) else {

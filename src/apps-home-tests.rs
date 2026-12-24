@@ -1,14 +1,19 @@
 //! The app grid as Home: every app as a card, in four sizes, without widgets or a dock.
 use crate::{
-    model::{App, Inventory, Preferences, TileSize},
+    model::{App, Inventory, Preferences, TileShape, TileSize},
     renderer::Draw,
     state::{Direction, Page, Rect, State, Target},
     view,
 };
 
 fn state(count: usize, size: TileSize) -> State {
+    shaped(count, size, TileShape::Wide)
+}
+
+fn shaped(count: usize, size: TileSize, shape: TileShape) -> State {
     let mut state = State::new(Preferences {
         tile_size: size,
+        tile_shape: shape,
         show_drawer_app_names: true,
         favorites: Some(vec![]),
         reduced_motion: true,
@@ -98,4 +103,29 @@ fn scene_has_a_card_and_a_name_for_every_app_and_no_dock() {
         .map(|hit| hit.rect)
         .collect();
     assert_eq!(cards.len(), 20);
+}
+
+#[test]
+fn every_shape_keeps_its_proportions_and_fits_the_screen() {
+    for size in TileSize::ALL {
+        for shape in TileShape::ALL {
+            let grid = shaped(60, size, shape).grid();
+            assert!((grid.height / grid.width - shape.aspect()).abs() < 0.001);
+            let right = 84. + (grid.columns - 1) as f32 * grid.pitch_x + grid.width;
+            assert!((right - 1836.).abs() < 0.5, "{size:?} {shape:?}");
+            assert!(shape.radius(grid.width.min(grid.height)) * 2. <= grid.width + 0.01);
+        }
+    }
+    assert_eq!(TileShape::Circle.radius(100.), 50.);
+}
+
+#[test]
+fn small_cards_of_every_shape_show_58_apps_at_once() {
+    for shape in TileShape::ALL {
+        let state = shaped(58, TileSize::Small, shape);
+        let grid = state.grid();
+        let rows = 58_usize.div_ceil(grid.columns);
+        let bottom = state.drawer_grid_top() + rows as f32 * grid.pitch_y;
+        assert!(bottom <= 1080., "{shape:?}: {bottom}");
+    }
 }

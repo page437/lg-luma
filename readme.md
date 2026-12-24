@@ -2,18 +2,52 @@
 
 **This is a fork of [ecklf/lg-luma](https://github.com/ecklf/lg-luma)**, extended by page437 with [claude.ai](https://claude.ai). The launcher itself is the work of ecklf and contributors (MIT).
 
-*Deutsch:* Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channel.
+Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channel: alle Apps auf einen Blick, sonst nichts.
 
-- **Direkt alle Apps als Kacheln**, ohne Widgets und ohne Favoritenleiste
-- **Vier Kachelgrößen** unter Einstellungen → App-Übersicht: groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite
-- **Gleichmäßig große Icons**, auch für neu installierte Apps
-- **Schnell nach dem Einschalten:** Luma kann das LG-Menü ersetzen und steht nach einem Kaltstart nach rund 24 Sekunden im Bild (gemessen auf webOS 6.5.3), ohne LG-Menü oder HDMI-Eingang davor
+## Was diese Fassung anders macht
 
-**Als Startbildschirm einschalten:** in der App [Systemtools](https://github.com/page437/webos-systemtools) unter „Startbildschirm und Start-App“. Dort geht es auch zurück zum LG-Menü. Den Home Chooser vorher deinstallieren, beide zusammen stören sich.
+**Startseite**
 
-Beide Apps gibt es über die Adresse `https://raw.githubusercontent.com/page437/webos-apps/main/repo.json` im Homebrew Channel. Diese Fassung hat die eigene Kennung `io.github.page437.luma` und kann neben dem Original installiert sein. Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel.
+- **Alle Apps als Kacheln** direkt auf der ersten Seite, ohne Widgets und ohne Favoritenleiste
+- **Namen unter jeder Kachel**, nicht nur unter der ausgewählten (abschaltbar)
+- Oben bleiben die Uhr und die HDMI-Eingänge, an denen gerade ein Gerät steckt
 
-Everything below is the original documentation. Parts about widgets, the dock and the updater do not apply to this fork.
+**Kacheln** (Einstellungen → Allgemein → App-Übersicht)
+
+- **Vier Größen:** groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite
+- **Sechs Formen** (ab 1.1.0): quadratisch, abgerundet, rund, oval, rechteckig, Hochformat
+- **Gleichmäßig große Logos:** leere Ränder in den Icons werden abgeschnitten, auch bei später installierten Apps
+- Aktuelle RTL+-App wird erkannt und bekommt ihr richtiges Logo
+
+**Start**
+
+- **App-Liste wird gemerkt:** Die Kacheln stehen sofort da, ohne auf die Antwort des Fernsehers zu warten
+- **Start-App:** öffnet nach einem Kaltstart auf Wunsch gleich eine App oder einen HDMI-Eingang
+- **Ein- und Ausschalten per App:** Startbildschirm und Start-App lassen sich in [Systemtools](https://github.com/page437/webos-systemtools) einstellen, ohne SSH
+
+Das LG-Menü beim Einschalten zu ersetzen, kann schon das Original. Nach einem Kaltstart steht Luma damit nach rund 24 Sekunden im Bild, ohne LG-Menü oder HDMI-Eingang davor (gemessen auf webOS 6.5.3).
+
+**Sonst**
+
+- Eigene Kennung `io.github.page437.luma`, kann neben dem Original installiert sein
+- Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel
+
+*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It adds four tile sizes, six tile shapes, evenly sized logos, a cached app list for a quicker first screen, and an optional app or input to open after a cold boot. Replacing LG Home at boot is a feature of the original; here it can be switched on in the Systemtools app.*
+
+## Einrichten
+
+**Als Startbildschirm einschalten:** in der App [Systemtools](https://github.com/page437/webos-systemtools) unter „Startbildschirm und Start-App“. Dort geht es auch zurück zum LG-Menü.
+
+- **Home-Taste:** wechselt automatisch mit. Sie öffnet immer den eingestellten Startbildschirm, also Luma oder das LG-Menü.
+- **Start-App:** an derselben Stelle in Systemtools wählen, ändern oder ausschalten. Sie öffnet sich nur einmal nach einem Kaltstart. Die Home-Taste führt weiter zu Luma.
+
+Den Home Chooser vorher deinstallieren, beide zusammen stören sich.
+
+Beide Apps gibt es über die Adresse `https://raw.githubusercontent.com/page437/webos-apps/main/repo.json` im Homebrew Channel.
+
+## Original documentation
+
+Everything below comes from the original. Parts about widgets, the dock and the updater do not apply to this fork.
 
 ---
 
@@ -195,7 +229,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_1.0.1_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_1.1.0_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -538,7 +572,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_1.0.1_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_1.1.0_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

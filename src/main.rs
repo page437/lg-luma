@@ -3338,6 +3338,7 @@ fn idle_subpages(state: &state::State) -> Vec<(usize, state::Subpage)> {
         AppSorting,
         AppDrawerStyle,
         TileSize,
+        TileShape,
         AppSwitcher,
         SwitcherStyle,
     ]
