@@ -105,7 +105,7 @@ if [ "$COMMAND" = early ] || [ "$COMMAND" = boot ]; then
   EXE=/usr/bin/$HOME_ID
 fi
 # LG Home keeps the screen for this boot when Homebrew Channel starts in failsafe mode, or when
-# Luma did not stay up on the last two cold boots. The next boot tries Luma again.
+# the TV went off during the last two cold boots before Luma was up. The next boot tries Luma again.
 SKIP=/tmp/luma-home-skip
 TRIES=$STATE/boot-tries
 failsafe() {
@@ -115,10 +115,50 @@ failsafe() {
   # clears it when done; a flag that is older was left by the previous start and means failsafe.
   [ ! -e "$once" ] || [ "$once" -nt "$flag" ]
 }
+# This script lives in $STATE, outside the app, so it also runs when Luma is broken or removed.
+# With startup-home the TV has no input to open and nothing else opens LG Home: launch it, again
+# while LG Home has not logged that it is on screen.
+# $1: how many times it had logged that before, so that only a new entry counts.
+lg_shown() {
+  [ "$(grep -c NL_HOME_SHOWN /var/log/messages 2>/dev/null || true)" -gt "$1" ] 2>/dev/null
+}
+stop_home() {
+  for pid in $(pgrep -f "^$EXE( |\$)"); do kill -9 "$pid" 2>/dev/null; done
+}
+open_lg() {
+  i=0
+  while [ $i -eq 0 ] || { [ $i -lt 5 ] && ! lg_shown "$1"; }; do
+    # LG Home can hang unseen after a crash of Luma; another launch does not help, a new process does.
+    if [ $i -gt 0 ]; then stop_home; sleep 2; fi
+    i=$((i + 1))
+    luna-send -n 1 -w 4000 luna://com.webos.applicationManager/launch "{\"id\":\"$HOME_ID\"}"
+    wait=0
+    while [ $wait -lt 12 ] && ! lg_shown "$1"; do wait=$((wait + 1)); sleep 1; done
+  done
+  shown=no
+  if lg_shown "$1"; then shown=yes; fi
+  printf '%s early: LG Home shown: %s after %s launches (uptime %s)\n' "$(date)" "$shown" "$i" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
+}
 skip_boot() {
   : >"$SKIP"
   printf '%s early: LG Home for this boot, %s\n' "$(date)" "$1" >>"$STATE/boot.log"
+  open_lg 0 </dev/null >/dev/null 2>&1 9>&- &
   exit 1
+}
+luma_up() {
+  grep -q 'first frame' /tmp/luma-home.log 2>/dev/null && pgrep -f "^$EXE( |\$)" >/dev/null
+}
+# Luma was mounted but is not running: take the mount away and give this boot back to LG Home.
+give_back() {
+  : >"$SKIP"
+  printf '%s early: Luma did not stay up, back to LG Home\n' "$(date)" >>"$STATE/boot.log"
+  before=$(grep -c NL_HOME_SHOWN /var/log/messages 2>/dev/null || true)
+  stop_home
+  umount "$EXE" 2>/dev/null || umount -l "$EXE"
+  rm -f "$MARKER" "$MARKER-target"
+  stop_home
+  sleep 2
+  open_lg "${before:-0}"
 }
 if [ "$COMMAND" = early ]; then
   # From luma-early, ~18 s into a cold boot (see src/bin/luma-early.rs): the executable method's
@@ -130,14 +170,14 @@ if [ "$COMMAND" = early ]; then
   case "$config" in *'"enabled": true'*) ;; *) exit 1 ;; esac
   case "$config" in *'"method": "executable"'*) ;; *) exit 1 ;; esac
   app=$(printf '%s\n' "$config" | sed -n 's/^  "appDir": "\([^"]*\)".*/\1/p')
-  [ -x "$app/luma" ] || exit 1
   [ ! -e "$SKIP" ] || exit 1
+  [ -x "$app/luma" ] || skip_boot 'Luma is not installed'
   if failsafe; then skip_boot 'failsafe mode'; fi
   tries=$(cat "$TRIES" 2>/dev/null)
   case "$tries" in ''|*[!0-9]*) tries=0 ;; esac
   if [ "$tries" -ge 2 ]; then
     rm -f "$TRIES"
-    skip_boot 'Luma did not stay up on the last two boots'
+    skip_boot 'the last two boots ended before Luma was up'
   fi
   if ! grep -q " $EXE " /proc/mounts; then
     # LG's Home, restored from the boot snapshot, still runs LG's program.
@@ -167,9 +207,12 @@ if [ "$COMMAND" = early ]; then
       luna-send -n 1 -w 5000 luna://com.webos.applicationManager/launch "{\"id\":\"$start\"}"
       printf '%s early: start app %s (uptime %s)\n' "$(date)" "$start" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
     fi
-    grep -q 'first frame' /tmp/luma-home.log 2>/dev/null || exit 0
     sleep 10
-    if pgrep -f "^$EXE( |\$)" >/dev/null; then rm -f "$TRIES"; fi
+    if ! luma_up; then
+      luna-send -n 1 -w 4000 luna://com.webos.applicationManager/launch "{\"id\":\"$HOME_ID\"}"
+      sleep 10
+    fi
+    if luma_up; then rm -f "$TRIES"; else give_back; fi
   ) </dev/null >/dev/null 2>&1 9>&- &
   exit 0
 fi

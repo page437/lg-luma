@@ -3508,7 +3508,7 @@ fn clock_stays_readable_with_combined_greeting_and_no_input_descriptions() {
         let now = time::OffsetDateTime::UNIX_EPOCH;
         let label = language.clock(now, state.hour_24_clock(), state.preferences.show_seconds);
         assert!(rendered.draw.iter().any(|draw| matches!(draw,
-            Draw::Text(text, rect, style, ..) if text == &label && style.size == 24. && rect.h >= 24.
+            Draw::Text(text, rect, style, ..) if text == &label && style.size == 30. && rect.h >= 30.
         )));
         let input = &state.inventory.inputs[0];
         let description = view::input_status(

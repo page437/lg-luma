@@ -948,16 +948,33 @@ fn scene_ltr(state: &State, assets: &Assets, now: OffsetDateTime, behind_switche
 fn header(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
     let language = state.preferences.language;
     let clock = language.clock(now, state.hour_24_clock(), state.preferences.show_seconds);
-    // An exact-width box can wrap the last digit onto a hidden second line
-    // after padding subtraction or tiny font-metric rounding differences.
-    let clock_width = assets.width(&clock, text(24., 550, -0.02)).ceil() + 1. + 48.;
+    let date = language.short_date(now);
+    let clock_style = text(30., 600, -0.02);
+    let date_style = text(24., 500, -0.01);
+    // Reserve the widest digit everywhere, so clock and date never move as they tick. The extra pixel keeps rounding from wrapping the last digit onto a second line.
+    let widest = |label: &str, style| {
+        ('0'..='9')
+            .map(|digit| {
+                let label: String = label
+                    .chars()
+                    .map(|c| if c.is_ascii_digit() { digit } else { c })
+                    .collect();
+                assets.width(&label, style)
+            })
+            .fold(assets.width(label, style), f32::max)
+            .ceil()
+            + 1.
+    };
+    let clock_width = widest(&clock, clock_style);
+    let date_width = widest(&date, date_style);
+    let group_width = clock_width + 16. + date_width;
     let inputs: Vec<_> = state
         .inventory
         .inputs
         .iter()
         .filter(|input| state.preferences.input_visible(input))
         .collect();
-    let available = 1836. - clock_width - 32. - 84.;
+    let available = 1836. - 64. - 32. - group_width - 32. - 84.;
     let max_width = ((available - inputs.len().saturating_sub(1) as f32 * 10.)
         / inputs.len().max(1) as f32)
         .min(240.);
@@ -1007,29 +1024,32 @@ fn header(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) 
         out.control(target, rect, false);
         x += width + 10.;
     }
-    let (target, rect, label) = (
-        Target::SettingsMenu,
-        Rect::new(1836. - clock_width, 48., clock_width, 64.),
-        clock,
+    // Clock and date are plain text in the middle of the screen; only a long row of inputs
+    // pushes them to the right.
+    let clock_x = (960. - group_width / 2.).max(x + 22.);
+    if !state.hide_header_clock() {
+        out.text(
+            clock,
+            Rect::new(clock_x, 80. - 18., clock_width, 36.),
+            clock_style,
+            WHITE,
+            false,
+        );
+    }
+    out.text(
+        date,
+        Rect::new(clock_x + clock_width + 16., 80. - 14.4, date_width, 28.8),
+        date_style,
+        c(0xffffff, 0.75),
+        false,
     );
+    let target = Target::SettingsMenu;
+    let rect = Rect::new(1836. - 64., 48., 64., 64.);
     out.glass(rect, 32.);
     if state.focus == target {
         out.border(rect.inset(-4.), 36., 2., WHITE);
     }
-    if !state.hide_header_clock() {
-        out.text(
-            label,
-            Rect::new(
-                rect.x + 24.,
-                rect.y + (rect.h - 28.8) / 2.,
-                rect.w - 48.,
-                28.8,
-            ),
-            text(24., 550, -0.02),
-            WHITE,
-            true,
-        );
-    }
+    out.icon(assets, "settings", rect.inset(16.), WHITE);
     out.control(target, rect, false);
 }
 
@@ -5519,10 +5539,25 @@ mod tests {
                             "{language:?}: {expected} wraps at {}px (needs {measured}px)",
                             rect.w
                         );
-                        assert_eq!(style.size, 24.);
+                        assert_eq!(style.size, 30.);
+                        let date = language.short_date(now);
+                        let (date_rect, date_style) = scene
+                            .draw
+                            .iter()
+                            .find_map(|draw| match draw {
+                                Draw::Text(label, rect, style, ..) if label == &date => {
+                                    Some((*rect, *style))
+                                }
+                                _ => None,
+                            })
+                            .unwrap();
+                        assert!(date_rect.w >= assets.width(&date, date_style));
+                        assert!(date_rect.x >= rect.x + rect.w);
+                        let middle = (rect.x + date_rect.x + date_rect.w) / 2.;
+                        assert!((middle - 960.).abs() < 1.);
                         let button = scene.controls.last().unwrap().rect;
-                        assert_eq!(button.x + button.w, 1836.);
-                        assert_eq!(button.h, 64.);
+                        assert_eq!((button.x, button.y), (1772., 48.));
+                        assert_eq!((button.w, button.h), (64., 64.));
                     }
                 }
             }

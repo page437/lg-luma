@@ -10,7 +10,7 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 
 - **Alle Apps als Kacheln** direkt auf der ersten Seite, ohne Widgets und ohne Favoritenleiste
 - **Namen unter jeder Kachel**, nicht nur unter der ausgewählten (abschaltbar)
-- Oben bleiben die Uhr und die HDMI-Eingänge, an denen gerade ein Gerät steckt
+- Oben stehen Uhrzeit, Datum und die HDMI-Eingänge, an denen gerade ein Gerät steckt
 
 **Kacheln** (Einstellungen → Allgemein → App-Übersicht)
 
@@ -22,7 +22,8 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 **Sonst**
 
 - **App-Liste wird gemerkt:** Die Kacheln stehen sofort da, ohne auf die Antwort des Fernsehers zu warten
-- **Sicherheitsnetz:** Startet der Fernseher abgesichert (Failsafe), kommt das originale LG-Menü. Das gilt auch, wenn der Launcher bei zwei Kaltstarts hintereinander nicht hochkommt
+- **Kopfzeile:** links die Eingänge, in der Mitte Uhrzeit und Datum, rechts ein Symbol für die Einstellungen (vorher stand die Uhrzeit im Einstellungsknopf)
+- **Sicherheitsnetz:** Startet der Fernseher abgesichert (Failsafe), kommt das originale LG-Menü. Stürzt der Launcher beim Einschalten ab, wird nach etwa einer Minute automatisch auf das LG-Menü umgeschaltet, bis dahin bleibt der Bildschirm schwarz. Wurde die App gelöscht, kommt das LG-Menü sofort. Der nächste Kaltstart versucht es wieder mit dem Launcher
 - Eigene Kennung `io.github.page437.luma`, kann neben dem Original installiert sein
 - Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel
 
@@ -222,7 +223,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_1.1.1_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_1.1.3_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -565,7 +566,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_1.1.1_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_1.1.3_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

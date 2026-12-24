@@ -1202,22 +1202,33 @@ fn remote_navigation_ignores_stale_input_hover() {
 }
 
 #[test]
-fn clock_is_time_only_and_corner_actions_use_luma_and_settings_icons() {
+fn clock_and_date_are_centered_and_corner_actions_use_luma_and_settings_icons() {
     let mut state = ready();
     let rendered = scene(&state);
-    let clock = rendered.require_control(&Target::SettingsMenu).rect;
+    let button = rendered.require_control(&Target::SettingsMenu).rect;
+    assert!(rendered.draw.iter().any(|draw| matches!(draw,
+        Draw::TintedImage(path, rect, ..) if path.ends_with("settings.lvec")
+            && (rect.center().0 - button.center().0).abs() < 0.001
+            && (rect.center().1 - button.center().1).abs() < 0.001)));
     assert!(!rendered.draw.iter().any(|draw| matches!(draw,
-        Draw::TintedImage(_, rect, ..) if clock.contains(rect.x, rect.y))));
-    let time = rendered
-        .draw
-        .iter()
-        .find_map(|draw| match draw {
-            Draw::Text(_, rect, ..) if clock.contains(rect.x, rect.y) => Some(rect),
-            _ => None,
-        })
-        .unwrap();
-    assert!((time.center().0 - clock.center().0).abs() < 0.001);
-    assert!((time.center().1 - clock.center().1).abs() < 0.001);
+        Draw::Text(_, rect, ..) if button.contains(rect.x, rect.y))));
+    let now = time::OffsetDateTime::UNIX_EPOCH;
+    let language = state.preferences.language;
+    let find = |wanted: String| {
+        rendered
+            .draw
+            .iter()
+            .find_map(|draw| match draw {
+                Draw::Text(text, rect, ..) if text == &wanted => Some(*rect),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let clock = find(language.clock(now, state.hour_24_clock(), state.preferences.show_seconds));
+    let date = find(language.short_date(now));
+    assert!(((clock.x + date.x + date.w) / 2. - 960.).abs() < 1.);
+    assert!((clock.center().1 - date.center().1).abs() < 0.001);
+    assert!((clock.center().1 - button.center().1).abs() < 0.001);
     state.focus = Target::SettingsMenu;
     state.activate();
     let menu = scene(&state);

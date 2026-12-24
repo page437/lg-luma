@@ -23,7 +23,8 @@ function tv(t, { alive = true, draws = true } = {}) {
   const bin = (name, body) => fs.writeFileSync(at(`bin/${name}`), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   bin('id', 'echo 0');
   bin('mount', `ln -f "$2" "$3"; echo "x $3 x" >>${at('mounts')}`);
-  bin('pgrep', alive ? 'echo 999999' : 'exit 1');
+  bin('umount', `rm -f "$1"; echo lg >"$1"; : >${at('mounts')}`);
+  bin('pgrep', alive ? 'echo 99999999' : 'exit 1');
   bin('kill', ':');
   bin('usleep', ':');
   bin('sleep', ':');
@@ -37,6 +38,7 @@ function tv(t, { alive = true, draws = true } = {}) {
     .replaceAll('/var/run/luma-home', at('run/luma-home'))
     .replaceAll('/var/luna/preferences', at('prefs'))
     .replaceAll('/proc/mounts', at('mounts'))
+    .replaceAll('/var/log/messages', at('messages'))
     .replaceAll('/usr/bin/$HOME_ID', `${at('exe')}/$HOME_ID`);
   fs.writeFileSync(at('state/home.sh'), script);
   const has = (name) => fs.existsSync(at(name));
@@ -55,7 +57,7 @@ function tv(t, { alive = true, draws = true } = {}) {
   };
 }
 const until = async (done) => {
-  for (let i = 0; i < 100 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 30));
+  for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 30));
   assert.ok(done());
 };
 
@@ -95,23 +97,46 @@ for (const [name, started] of [['before', false], ['after', true]]) {
   });
 }
 
-test('after two boots without a lasting Luma the third shows LG Home, the fourth tries again', async (t) => {
-  const box = tv(t, { alive: false });
-  const boot = () => {
-    fs.rmSync(box.at('tmp/luma-home-skip'), { force: true });
-    fs.rmSync(box.at('exe/com.webos.app.home'));
-    box.write('exe/com.webos.app.home', 'lg');
-    box.write('mounts');
-    return box.run('early');
-  };
-  assert.equal(boot(), 0);
-  assert.equal(boot(), 0);
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(fs.readFileSync(box.at('state/boot-tries'), 'utf8').trim(), '2');
-  assert.equal(boot(), 1);
+test('after two boots that ended early the third shows LG Home, the fourth tries again', async (t) => {
+  const box = tv(t);
+  box.write('state/boot-tries', '2\n');
+  assert.equal(box.run('early'), 1);
   assert.ok(!box.mounted());
-  assert.equal(boot(), 0);
+  await until(() => /LG Home shown/.test(box.log()));
+  fs.rmSync(box.at('tmp/luma-home-skip'));
+  assert.equal(box.run('early'), 0);
   assert.ok(box.mounted());
+});
+
+for (const [name, options] of [['crashes', { alive: false }], ['never draws', { draws: false }]]) {
+  test(`when Luma ${name}, the same boot returns to LG Home`, async (t) => {
+    const box = tv(t, options);
+    box.write('messages');
+    assert.equal(box.run('early'), 0);
+    await until(() => /back to LG Home[^]*LG Home shown/.test(box.log()));
+    assert.ok(!box.mounted());
+    assert.match(fs.readFileSync(box.at('launched'), 'utf8'), /com\.webos\.app\.home/);
+    assert.equal(box.run('boot'), 0);
+    assert.equal(box.run('early'), 1);
+    assert.ok(!box.mounted());
+  });
+}
+
+test('LG Home opens when the Luma app was removed', async (t) => {
+  const box = tv(t);
+  fs.rmSync(box.at('app'), { recursive: true });
+  assert.equal(box.run('early'), 1);
+  await until(() => /Luma is not installed[^]*LG Home shown/.test(box.log()));
+  assert.match(fs.readFileSync(box.at('launched'), 'utf8'), /com\.webos\.app\.home/);
+});
+
+test('failsafe opens LG Home itself and stops once it is on screen', async (t) => {
+  const box = tv(t);
+  box.write('prefs/webosbrew_failsafe');
+  box.write('bin/luna-send', `#!/bin/sh\necho call "$@" >>${box.at('launched')}\n[ $(wc -l <${box.at('launched')}) -lt 2 ] || echo NL_HOME_SHOWN >>${box.at('messages')}\n`);
+  assert.equal(box.run('early'), 1);
+  await until(() => /LG Home shown: yes after 2 launches/.test(box.log()));
+  assert.match(fs.readFileSync(box.at('launched'), 'utf8'), /"id":"com\.webos\.app\.home"/);
 });
 
 test('the start app opens after a normal boot and never in failsafe mode', async (t) => {
@@ -124,5 +149,5 @@ test('the start app opens after a normal boot and never in failsafe mode', async
   safe.write('prefs/webosbrew_failsafe');
   assert.equal(safe.run('early'), 1);
   await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.ok(!safe.has('launched'));
+  assert.ok(!fs.readFileSync(safe.at('launched'), 'utf8').includes('hdmi1'));
 });
