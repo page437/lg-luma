@@ -2576,7 +2576,7 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
         for (line, y) in [
             (
                 concat!(
-                    "Luma Apps ",
+                    "LUMA Apps Only ",
                     env!("CARGO_PKG_VERSION"),
                     " · based on Luma by ecklf"
                 ),

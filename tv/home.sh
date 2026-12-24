@@ -104,6 +104,22 @@ if [ "$COMMAND" = early ] || [ "$COMMAND" = boot ]; then
   esac
   EXE=/usr/bin/$HOME_ID
 fi
+# LG Home keeps the screen for this boot when Homebrew Channel starts in failsafe mode, or when
+# Luma did not stay up on the last two cold boots. The next boot tries Luma again.
+SKIP=/tmp/luma-home-skip
+TRIES=$STATE/boot-tries
+failsafe() {
+  flag=/var/luna/preferences/webosbrew_failsafe once=/tmp/webosbrew_startup
+  [ -e "$flag" ] || return 1
+  # Homebrew Channel's startup.sh creates $once first. A normal start sets the flag after it and
+  # clears it when done; a flag that is older was left by the previous start and means failsafe.
+  [ ! -e "$once" ] || [ "$once" -nt "$flag" ]
+}
+skip_boot() {
+  : >"$SKIP"
+  printf '%s early: LG Home for this boot, %s\n' "$(date)" "$1" >>"$STATE/boot.log"
+  exit 1
+}
 if [ "$COMMAND" = early ]; then
   # From luma-early, ~18 s into a cold boot (see src/bin/luma-early.rs): the executable method's
   # mount without Node, which would cost seconds under boot load. Opens nothing; the key filter
@@ -115,6 +131,14 @@ if [ "$COMMAND" = early ]; then
   case "$config" in *'"method": "executable"'*) ;; *) exit 1 ;; esac
   app=$(printf '%s\n' "$config" | sed -n 's/^  "appDir": "\([^"]*\)".*/\1/p')
   [ -x "$app/luma" ] || exit 1
+  [ ! -e "$SKIP" ] || exit 1
+  if failsafe; then skip_boot 'failsafe mode'; fi
+  tries=$(cat "$TRIES" 2>/dev/null)
+  case "$tries" in ''|*[!0-9]*) tries=0 ;; esac
+  if [ "$tries" -ge 2 ]; then
+    rm -f "$TRIES"
+    skip_boot 'Luma did not stay up on the last two boots'
+  fi
   if ! grep -q " $EXE " /proc/mounts; then
     # LG's Home, restored from the boot snapshot, still runs LG's program.
     old=$(pgrep -f "^$EXE( |\$)")
@@ -131,19 +155,26 @@ if [ "$COMMAND" = early ]; then
   printf '%s\n' io.github.page437.luma >"$MARKER"
   pin_lastinput || printf '%s early: lastinput not pinned\n' "$(date)" >>"$STATE/boot.log"
   printf '%s early: Luma is Home (uptime %s)\n' "$(date)" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
+  printf '%s\n' $((tries + 1)) >"$TRIES"
   # Optional: open one app or input once per cold boot, as soon as Luma has drawn. Its id is the
-  # only line of $STATE/start-app (written by the Systemtools app); Back then leads to Luma.
+  # only line of $STATE/start-app; Back then leads to Luma.
   start=$(head -n 1 "$STATE/start-app" 2>/dev/null)
-  case "$start" in ''|*[!A-Za-z0-9._-]*) exit 0 ;; esac
+  case "$start" in *[!A-Za-z0-9._-]*) start= ;; esac
   (
     i=0
-    while [ $i -lt 60 ] && ! grep -q 'first frame' /tmp/luma-home.log 2>/dev/null; do i=$((i + 1)); usleep 250000; done
-    luna-send -n 1 -w 5000 luna://com.webos.applicationManager/launch "{\"id\":\"$start\"}"
-    printf '%s early: start app %s (uptime %s)\n' "$(date)" "$start" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
+    while [ $i -lt 120 ] && ! grep -q 'first frame' /tmp/luma-home.log 2>/dev/null; do i=$((i + 1)); usleep 250000; done
+    if [ -n "$start" ]; then
+      luna-send -n 1 -w 5000 luna://com.webos.applicationManager/launch "{\"id\":\"$start\"}"
+      printf '%s early: start app %s (uptime %s)\n' "$(date)" "$start" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
+    fi
+    grep -q 'first frame' /tmp/luma-home.log 2>/dev/null || exit 0
+    sleep 10
+    if pgrep -f "^$EXE( |\$)" >/dev/null; then rm -f "$TRIES"; fi
   ) </dev/null >/dev/null 2>&1 9>&- &
   exit 0
 fi
 if [ "$COMMAND" = boot ]; then
+  [ ! -e "$SKIP" ] || exit 0
   # The early helper has already mounted Luma during this boot.
   if [ -f "$MARKER" ] && grep -q " $EXE " /proc/mounts; then exit 0; fi
   (
@@ -154,4 +185,5 @@ if [ "$COMMAND" = boot ]; then
 fi
 exec 9>"$STATE/lock"
 flock -n 9 || { printf '%s\n' 'Luma Home integration is already being changed.' >&2; exit 1; }
+if [ "$COMMAND" = enable ]; then rm -f "$SKIP" "$TRIES"; fi
 exec "$SCRIPT_DIR/luma-helper" home "$COMMAND" "${2:-$SCRIPT_DIR}" "${3:-}"
