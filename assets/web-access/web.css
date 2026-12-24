@@ -1385,68 +1385,6 @@ select {
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.06) no-repeat;
 }
-.row.favorite {
-  grid-template-columns: 88px minmax(0, 1fr) auto auto auto auto;
-  gap: 10px;
-  padding: 8px 10px 8px 8px;
-}
-.row.favorite {
-  /* The whole row drags a favorite into place (buttons excepted). */
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  transition: transform 0.15s;
-}
-.row.favorite button {
-  cursor: pointer;
-}
-.row.favorite.lifted {
-  transform: scale(1.02);
-}
-.row.favorite .thumb {
-  width: 88px;
-  /* The tile drags at once, even by finger. */
-  touch-action: none;
-}
-.row.favorite.dragging {
-  z-index: 3;
-  background: rgb(40, 43, 50);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
-  cursor: grabbing;
-  transition: none;
-}
-@media (max-width: 520px) {
-  /* On a phone dragging puts favorites in order; the arrows would only squeeze the name. */
-  .row.favorite {
-    grid-template-columns: 88px minmax(0, 1fr) auto auto;
-  }
-  .row.favorite .icon-up,
-  .row.favorite .icon-down {
-    display: none;
-  }
-}
-.row.favorite.drop-before::before,
-.row.favorite.drop-after::after {
-  position: absolute;
-  right: 12px;
-  left: 12px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--focus);
-  content: '';
-}
-.row.favorite.drop-before::before {
-  top: -6px;
-}
-.row.favorite.drop-after::after {
-  bottom: -6px;
-}
-.row.favorite .title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .icon-button {
   display: grid;
   width: 38px;

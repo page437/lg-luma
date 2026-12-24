@@ -47,8 +47,9 @@ fn http(path: &Path, request: impl FnOnce(&str) -> Vec<u8>) -> (String, bool) {
     let mut socket = TcpStream::connect(address).unwrap();
     socket
         // Match the browser's upload budget: a debug build also prepares two
-        // lossless glass atlases before replying, often alongside other tests.
-        .set_read_timeout(Some(Duration::from_secs(45)))
+        // lossless glass atlases before replying, often alongside other tests
+        // and on a laptop that slows down on battery.
+        .set_read_timeout(Some(Duration::from_secs(150)))
         .unwrap();
     socket.write_all(&request(&address.to_string())).unwrap();
     let mut response = String::new();

@@ -1855,129 +1855,16 @@ function iconButton(icon, label, pressed, action) {
   return button;
 }
 
-// Drags a favorite by its tile; a line shows where it would go, the drop saves the order.
-function dragFavorite(event, id, row, dock, hold) {
-  let target = null;
-  const marks = () => dock.querySelectorAll('.drop-before, .drop-after');
-  const unmark = () =>
-    marks().forEach((other) => other.classList.remove('drop-before', 'drop-after'));
-  dragAfterPress(event, row, {
-    hold,
-    move(dx, dy, pointer) {
-      row.classList.add('dragging');
-      row.style.transform = `translateY(${dy}px)`;
-      const others = [...dock.querySelectorAll('.row.favorite')].filter((other) => other !== row);
-      // The first row whose middle is below the finger gets the line above it.
-      const below = others.find((other) => {
-        const box = other.getBoundingClientRect();
-        return pointer.clientY < box.top + box.height / 2;
-      });
-      unmark();
-      target = below ?? null;
-      if (below) below.classList.add('drop-before');
-      else others.at(-1)?.classList.add('drop-after');
-    },
-    drop() {
-      unmark();
-      row.classList.remove('dragging');
-      row.style.transform = '';
-      const { favorites, hidden } = state.library;
-      const next = favorites.filter((item) => item !== id);
-      const before = target ? [...dock.children].indexOf(target) : -1;
-      const beforeId = before >= 0 ? shownFavorites()[before] : null;
-      next.splice(beforeId ? next.indexOf(beforeId) : next.length, 0, id);
-      if (next.join() === favorites.join()) return render();
-      navigator.vibrate?.(8);
-      arrange(next, hidden);
-    },
-    cancel() {
-      unmark();
-      row.classList.remove('dragging');
-      row.style.transform = '';
-      render();
-    },
-  });
-}
-
-function shownFavorites() {
-  const known = new Set(state.library.apps.map((app) => app.id));
-  return state.library.favorites.filter((id) => known.has(id));
-}
-
-// Takes an app out of the favorites at once; the toast puts it back in its old place.
-function unfavorite(id, name) {
-  const { favorites, hidden } = state.library;
-  const before = [...favorites];
-  arrange(
-    favorites.filter((item) => item !== id),
-    hidden,
-  );
-  undoable(
-    state.labels.favoriteRemoved.replace('{app}', name),
-    () => {},
-    () => arrange(before, state.library.hidden),
-  );
-}
-
 function appsSection() {
   const l = state.labels;
   const { apps, favorites, hidden } = state.library;
-  const index = new Map(apps.map((app, position) => [app.id, position]));
-  const title = (id) => apps[index.get(id)]?.title ?? id;
-
-  const dock = create('div', 'rows');
-  const shown = favorites.filter((id) => index.has(id));
-  shown.forEach((id, position) => {
-    const row = create('div', 'row favorite');
-    const move = (offset) => {
-      const next = [...favorites];
-      const from = next.indexOf(id);
-      const to = from + offset;
-      if (to < 0 || to >= next.length) return;
-      [next[from], next[to]] = [next[to], next[from]];
-      arrange(next, hidden);
-    };
-    const up = iconButton('up', `${title(id)} ↑`, undefined, () => move(-1));
-    const down = iconButton('down', `${title(id)} ↓`, undefined, () => move(1));
-    up.disabled = position === 0;
-    down.disabled = position === shown.length - 1;
-    const remove = iconButton('heart-filled', l.removeFavorite, true, () =>
-      unfavorite(id, title(id)),
-    );
-    const open = iconButton('open', l.open, undefined, () => launch(id));
-    const handle = thumb(index.get(id));
-    // The whole row drags, not its buttons. A finger holds briefly first, so a swipe over the
-    // list still scrolls; the tile itself drags at once.
-    row.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('button')) return;
-      const hold = event.pointerType === 'touch' && !event.target.closest('.thumb') ? 280 : 0;
-      dragFavorite(event, id, row, dock, hold);
-    });
-    row.append(handle, create('span', 'title', title(id)), open, up, down, remove);
-    dock.append(row);
-  });
-  if (!shown.length) dock.append(create('p', 'hint', l.makeFavorites));
-
   const grid = create('div', 'app-grid');
-  for (const app of apps) {
-    const favorite = favorites.includes(app.id);
+  for (const [position, app] of apps.entries()) {
     const isHidden = hidden.includes(app.id);
     const card = create('div', isHidden ? 'app-card is-hidden' : 'app-card');
     const actions = create('div', 'app-actions');
     actions.append(
       iconButton('open', l.open, undefined, () => launch(app.id)),
-      iconButton(
-        favorite ? 'heart-filled' : 'heart',
-        favorite ? l.removeFavorite : l.addFavorite,
-        favorite,
-        () =>
-          favorite
-            ? unfavorite(app.id, app.title)
-            : arrange(
-                [...favorites, app.id],
-                hidden.filter((id) => id !== app.id),
-              ),
-      ),
       iconButton(isHidden ? 'eye-off' : 'eye', isHidden ? l.showApp : l.hideApp, isHidden, () =>
         arrange(
           favorites.filter((id) => id !== app.id),
@@ -1987,10 +1874,10 @@ function appsSection() {
     );
     const name = create('span', 'app-name', app.title);
     if (isHidden) name.append(create('small', '', ` · ${l.hidden}`));
-    card.append(thumb(index.get(app.id)), name, actions);
+    card.append(thumb(position), name, actions);
     grid.append(card);
   }
-  return [group(l.favorites, dock), group(l.apps, grid)];
+  return [group(l.apps, grid)];
 }
 
 /* ---------- Weather location ---------- */
@@ -3440,10 +3327,8 @@ function sections() {
       group(null, choiceRow('language', l.language), toggleRow('ui_sounds', l.uiSounds)),
       group(
         l.appDrawer,
-        choiceRow('app_drawer_style', l.drawerStyle),
         choiceRow('app_sorting', l.appSorting),
         toggleRow('show_drawer_app_names', l.showAppNames),
-        toggleRow('smooth_drawer_fade', l.smoothDrawerFade),
       ),
       group(
         l.appSwitcher,
@@ -3458,31 +3343,6 @@ function sections() {
       ? { inputs: () => state.inputs.map(inputCard).map((card) => group(null, card)) }
       : {}),
     background: () => [group(null, wallpapers()), group(null, gradientRow(), rotationRow())],
-    widgets: () => [
-      group(l.widgetPosition, widgetGrid()),
-      ...(editingTile ? [group(l.invokeEndpoint, tileEditor())] : []),
-      group(l.luaWidgets, luaEditor()),
-      group(
-        l.greeting,
-        textRow('greeting_name', l.greetingName),
-        toggleRow('show_date', l.date),
-        choiceRow('date_format', l.dateFormat),
-      ),
-      group(
-        l.weather,
-        ...locationRows(),
-        choiceRow('temperature_unit', l.temperature),
-        choiceRow('weather_style', l.weatherStyle),
-        choiceRow('weather_small', l.widgetSize),
-        ...forecastSize(),
-        toggleRow('weather_show_location', l.weatherShowLocation),
-        toggleRow('weather_show_icon', l.weatherShowIcon),
-        ...(state.settings.weather_show_icon
-          ? [choiceRow('weather_icons', l.weatherIconStyle)]
-          : []),
-      ),
-      ...widgetCards(),
-    ],
     remote: () => [buttonMapperSection()],
     system: systemSection,
   };

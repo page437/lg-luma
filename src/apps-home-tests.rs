@@ -129,3 +129,22 @@ fn small_cards_of_every_shape_show_58_apps_at_once() {
         assert!(bottom <= 1080., "{shape:?}: {bottom}");
     }
 }
+
+#[test]
+fn app_options_offer_no_favorites_without_a_dock() {
+    let mut state = state(12, TileSize::Small);
+    let id = "test.app003".to_string();
+    state.preferences.favorites = Some(vec![id.clone()]);
+    state.overlay = Some(crate::state::Overlay::Options {
+        id: id.clone(),
+        restore: Target::App(id),
+    });
+    state.focus = Target::OpenApp;
+    let scene = super::scene(&state);
+    let targets: Vec<_> = scene.controls.iter().map(|c| c.target.clone()).collect();
+    assert!(targets.contains(&Target::OpenApp) && targets.contains(&Target::Option(1)));
+    assert!(!targets.contains(&Target::Option(0)) && !targets.contains(&Target::MoveApp));
+    let panel = scene.modal.unwrap();
+    let last = scene.controls.last().unwrap().rect;
+    assert!((panel.y + panel.h - last.y - last.h - 16.).abs() < 1.);
+}

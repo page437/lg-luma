@@ -22,7 +22,8 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 **Sonst**
 
 - **App-Liste wird gemerkt:** Die Kacheln stehen sofort da, ohne auf die Antwort des Fernsehers zu warten
-- **Kopfzeile:** links die Eingänge, in der Mitte Uhrzeit und Datum, rechts ein Symbol für die Einstellungen (vorher stand die Uhrzeit im Einstellungsknopf)
+- **Kopfzeile:** links die Eingänge, in der Mitte Uhrzeit und Datum, rechts ein Symbol für die Einstellungen. Die LG-Einstellungen haben dort ein eigenes Symbol (Zahnrad mit „LG“) (vorher stand die Uhrzeit im Einstellungsknopf)
+- **Keine Favoriten und Widgets** mehr in den Menüs, auch nicht auf der Handy-Seite (Einstellungen → Kontrollzentrum → Gerätekopplung). Apps lassen sich weiter öffnen, ausblenden und löschen
 - **Sicherheitsnetz:** Startet der Fernseher abgesichert (Failsafe), kommt das originale LG-Menü. Stürzt der Launcher beim Einschalten ab, wird nach etwa einer Minute automatisch auf das LG-Menü umgeschaltet, bis dahin bleibt der Bildschirm schwarz. Wurde die App gelöscht, kommt das LG-Menü sofort. Der nächste Kaltstart versucht es wieder mit dem Launcher
 - Eigene Kennung `io.github.page437.luma`, kann neben dem Original installiert sein
 - Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel
@@ -223,7 +224,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_1.1.3_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_1.1.4_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -566,7 +567,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_1.1.3_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_1.1.4_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

@@ -1089,7 +1089,7 @@ fn corner_menu(out: &mut Scene, state: &State, assets: &Assets) {
             let (icon, size) = match target {
                 // The Luma source has more optical padding than the line icons.
                 Target::LumaSettings => ("luma-mono", 56.),
-                Target::TvSettings => ("settings", 40.),
+                Target::TvSettings => ("tv-settings", 60.),
                 Target::PairingShortcut => ("link", 40.),
                 Target::GuestWifiShortcut => ("guest-wifi", 40.),
                 _ => unreachable!(),
@@ -4911,11 +4911,14 @@ fn options(out: &mut Scene, state: &State, assets: &Assets, id: &str, anchor: Op
     );
     let background = matches!(state.overlay, Some(Overlay::BackgroundOptions { .. }));
     let app = state.inventory.apps.iter().find(|app| app.id == id);
-    let favorite = state
-        .preferences
-        .favorites(&state.inventory.apps)
-        .iter()
-        .any(|item| item == id);
+    // Without a favorites dock there is nothing to add an app to.
+    let favorites = !state.apps_home;
+    let favorite = favorites
+        && state
+            .preferences
+            .favorites(&state.inventory.apps)
+            .iter()
+            .any(|item| item == id);
     let deletable = if background {
         state.can_delete_background(id) && state.deleting_wallpaper.is_none()
     } else {
@@ -4934,7 +4937,12 @@ fn options(out: &mut Scene, state: &State, assets: &Assets, id: &str, anchor: Op
         329.6
     } else {
         252.8
-    } + if movable { 76.8 } else { 0. };
+    } + if movable { 76.8 } else { 0. }
+        - if favorites || shortcut || background {
+            0.
+        } else {
+            76.8
+        };
     let card = anchor.unwrap_or(Rect::new(460., 380., 256., 153.6));
     let x = if card.x + card.w + 32. + 520. <= 1836. {
         card.x + card.w + 32.
@@ -4996,6 +5004,7 @@ fn options(out: &mut Scene, state: &State, assets: &Assets, id: &str, anchor: Op
         ]
         .into_iter()
         .take(if deletable { 4 } else { 3 })
+        .filter(|(target, _)| favorites || *target != Target::Option(0))
         .collect();
         if movable {
             actions.insert(2, (Target::MoveApp, language.t("move")));

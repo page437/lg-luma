@@ -1234,7 +1234,7 @@ fn clock_and_date_are_centered_and_corner_actions_use_luma_and_settings_icons() 
     let menu = scene(&state);
     for (target, icon) in [
         (Target::LumaSettings, "luma-mono.lvec"),
-        (Target::TvSettings, "settings.lvec"),
+        (Target::TvSettings, "tv-settings.lvec"),
     ] {
         let action = menu.require_control(&target);
         assert!(menu.draw.iter().any(|draw| matches!(draw,
