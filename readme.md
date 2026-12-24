@@ -40,6 +40,7 @@ Das LG-Menü beim Einschalten zu ersetzen, kann schon das Original. Nach einem K
 
 - **Home-Taste:** wechselt automatisch mit. Sie öffnet immer den eingestellten Startbildschirm, also Luma oder das LG-Menü.
 - **Start-App:** an derselben Stelle in Systemtools wählen, ändern oder ausschalten. Sie öffnet sich nur einmal nach einem Kaltstart. Die Home-Taste führt weiter zu Luma.
+- **Nach einem Update von Luma:** in Systemtools einmal auf das LG-Menü und wieder auf Luma stellen, sonst kann noch die alte Version starten.
 
 Den Home Chooser vorher deinstallieren, beide zusammen stören sich.
 
