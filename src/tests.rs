@@ -14,6 +14,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "apps-home-tests.rs"]
+mod apps_home_tests;
+
 #[path = "recents-tests.rs"]
 mod recent_tests;
 
@@ -4304,7 +4307,7 @@ fn update_card_shows_progress_restores_retry_and_ignores_presses_while_busy() {
 #[test]
 fn lumas_virtual_input_is_hidden_from_its_own_input_row() {
     let inputs = normalize_inputs(&json!([
-        {"appId":"com.ecklf.luma", "id":"LUMA", "label":"Luma"},
+        {"appId":"io.github.page437.luma", "id":"LUMA", "label":"Luma"},
         {"appId":"com.webos.app.hdmi1", "id":"HDMI_1", "port":1}
     ]))
     .unwrap();
@@ -6938,7 +6941,7 @@ fn mapper_manual_selection_and_app_saves_preserve_gestures_and_later_edits() {
     assert!(previous.get("double").is_some());
     for (app, id) in [
         ("Browser", "com.webos.app.browser"),
-        ("Luma", "com.ecklf.luma"),
+        ("Luma", "io.github.page437.luma"),
     ] {
         pick(&mut session, "Blue");
         pick(&mut session, "Single press");

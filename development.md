@@ -18,7 +18,7 @@ dist/                        Generated ARM IPK, checksum and Homebrew feed
 
 The launcher is rendered natively, without React, JSX, Vite or a browser runtime. Node/pnpm
 remain build/deployment tools for Sharp, the webOS CLI and formatting/linting. The installed app
-is the Rust executable `luma`, with app ID `com.ecklf.luma`. The companion pages in
+is the Rust executable `luma`, with app ID `io.github.page437.luma`. The companion pages in
 `assets/wallpaper-upload/` and `assets/tile-editor/` are plain HTML/CSS/JavaScript, embedded in the
 native executable and served temporarily to the owner's phone or computer; they do not render the
 TV interface.
@@ -1364,10 +1364,10 @@ the original process arguments available to SDL/libhelpers. To expose the actual
 sandbox's stdout/stderr, close Luma and run in the TV's root SSH shell:
 
 ```sh
-APP=/media/developer/apps/usr/palm/applications/com.ecklf.luma
+APP=/media/developer/apps/usr/palm/applications/io.github.page437.luma
 XDG_RUNTIME_DIR=/tmp/xdg RUST_BACKTRACE=1 /usr/bin/jailer \
-  -t native_devmode -i com.ecklf.luma -p "$APP" \
-  "$APP/luma" '{"@system_native_app":true,"nid":"com.ecklf.luma"}'
+  -t native_devmode -i io.github.page437.luma -p "$APP" \
+  "$APP/luma" '{"@system_native_app":true,"nid":"io.github.page437.luma"}'
 ```
 
 Startup prints accepted launch parameters, SDL driver, actual sample count, cumulative stage
@@ -1405,11 +1405,11 @@ navigation, but actual compositor delivery and background routing must be verifi
 
 The installed `appinfo.json` declares `appCategory: ["home"]`, so
 [Home Chooser](https://github.com/webosbrew/home-chooser/blob/main/docs/launcher-api.md) can select
-Luma under `com.ecklf.luma`. Keep the window full-screen (no `defaultWindowType: "overlay"`):
+Luma under `io.github.page437.luma`. Keep the window full-screen (no `defaultWindowType: "overlay"`):
 Home Chooser uses this distinction for its empty-screen policy. Back must not exit the root Home.
 
 `handlesRelaunch: true` and `nativeLifeCycleInterfaceVersion: 2` match Luma's explicit
-`registerApp` subscription under `com.ecklf.luma`, submitted through SDL/libhelpers' existing
+`registerApp` subscription under `io.github.page437.luma`, submitted through SDL/libhelpers' existing
 app-named LS2 connection. Disabling SDL automatic lifecycle registration does not release that
 bus name, so Luma must not open a second connection claiming it. SDL automatic lifecycle
 registration is disabled before video initialization to avoid competing subscriptions.
@@ -1423,7 +1423,7 @@ refreshes inventory; on `close` it exits. Submission is nonblocking, and a submi
 logged rather than aborting before the first frame. Every reply is logged with
 `Luma lifecycle (shared libhelpers)`. This needs neither root nor app-ID impersonation.
 `noSplashOnLaunch: true` avoids SAM splash surfaces for the native launcher. Home Chooser
-launches retain `APPID=com.ecklf.luma`; do not classify them as `options.webos_home`, which
+launches retain `APPID=io.github.page437.luma`; do not classify them as `options.webos_home`, which
 is reserved for the unchanged legacy takeover paths. On a TV, verify that background Home
 presses deliver relaunch events, preserve Luma's PID and actually focus the existing window;
 desktop tests do not establish SAM or compositor behavior.
@@ -1546,7 +1546,7 @@ never as a registered app: on every Home key it kills Luma and starts it again. 
 of LG's executable is not an option here, because LG Home's role
 (`/usr/share/luna-service2/roles.d/com.webos.app.home.app.json`) is app-ID based
 (`"appId": "com.webos.app.home"`, names `com.webos.app.home-*`), not bound to a path, and Luma's
-role only allows `com.ecklf.luma` or an anonymous name.
+role only allows `io.github.page437.luma` or an anonymous name.
 
 The staged Home runs as root, and as root the system-bus `luna-send -a` may act for an app ID.
 So when `options.webos_home` is set outside LG's executable path and the effective user is root,
@@ -1695,7 +1695,7 @@ pnpm dev --test-whats-new --preferences "$preview/preferences.json"
 On interactive desktop or TV startup a separate worker checks
 `https://github.com/ecklf/lg-luma/releases/latest/download/repo.json` once per process automatically.
 **Settings → System → Check again** retries on the same worker, with one request in flight at a time.
-It only reads the `com.ecklf.luma` package/manifest version and compares numeric major/minor/patch
+It only reads the `io.github.page437.luma` package/manifest version and compares numeric major/minor/patch
 components with the compiled version. Equal, older, malformed or prerelease versions do not offer
 updates. HTTP is HTTPS-only with bounded redirects, a ten-second timeout, a 256 KiB reply limit and
 no proxy; failures are logged without interrupting launch and the status card offers retry.
@@ -1795,7 +1795,7 @@ checkout credentials and no shared build caches. After the build, `pr-comments.y
 and SHA to an open PR, including when GitHub omits fork PR numbers. It uses GitHub's artifact
 metadata without downloading the package or checking out PR code. The commenter becomes
 active after merging into the default branch. Until then, download the ZIP from the build run.
-The package keeps the normal `com.ecklf.luma` identity and version, so installing it replaces
+The package keeps the normal `io.github.page437.luma` identity and version, so installing it replaces
 the existing Luma app. These builds are for manual TV verification; the ordinary CI checks still
 run independently.
 
@@ -1863,9 +1863,9 @@ not `manifest.appDescription`. The feed generator writes the root app metadata d
 to `dist/description.html` and sets the package's `fullDescriptionUrl` to that version's release
 asset. Homebrew Channel prefers this HTML description when the URL is present. CI uploads the
 HTML alongside the feed and IPK, so the feed and its description must be published together.
-The generator also writes `dist/com.ecklf.luma.manifest.json`, containing exactly the app manifest
+The generator also writes `dist/io.github.page437.luma.manifest.json`, containing exactly the app manifest
 embedded in `repo.json`. CI publishes it with every release for the central webOS Homebrew repository's
-`manifestUrl`, using `https://github.com/ecklf/lg-luma/releases/latest/download/com.ecklf.luma.manifest.json`.
+`manifestUrl`, using `https://github.com/ecklf/lg-luma/releases/latest/download/io.github.page437.luma.manifest.json`.
 This standalone manifest is not a replacement for the custom repository's `repo.json` feed.
 
 Key modules: `state.rs` focus/preferences, `view.rs` geometry, `renderer.rs` GPU caches/draws,
@@ -1884,7 +1884,7 @@ existing takeover first, then explicitly select that target:
 
 ```sh
 sh /var/lib/luma-home/home.sh disable
-sh /media/developer/apps/usr/palm/applications/com.ecklf.luma/home.sh enable /media/developer/apps/usr/palm/applications/com.ecklf.luma com.webos.app.fullhome
+sh /media/developer/apps/usr/palm/applications/io.github.page437.luma/home.sh enable /media/developer/apps/usr/palm/applications/io.github.page437.luma com.webos.app.fullhome
 ```
 
 Use the installed package directory on production installations. The selected target is saved
@@ -2149,7 +2149,7 @@ testing foreground commands. Keep legacy shortcut migration tests in sync with t
 The optional `luma-helper shortcut MODE BUTTON` process reads 16-byte ARM32 Linux input events.
 It discovers devices through sysfs after each disconnect. The button codes and replay choices
 follow [Magic Mapper](https://github.com/andrewfraley/magic_mapper). Launch requests target
-only `com.ecklf.luma` and run on a separate worker so the input loop never waits for Luna.
+only `io.github.page437.luma` and run on a separate worker so the input loop never waits for Luna.
 
 - `hold` measures kernel timestamps on `LGE M-RCU - Builtin [0]` without grabbing the remote.
 - `replace` grabs that device. `replace-ir` grabs `LGE RCU` instead.

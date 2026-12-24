@@ -181,6 +181,12 @@ impl Artwork {
 }
 
 fn read_bounded(path: &Path, limit: usize) -> Option<Vec<u8>> {
+    // Desktop previews read icons copied from a TV.
+    #[cfg(not(target_arch = "arm"))]
+    let preview = std::env::var_os("LUMA_PREVIEW_ROOT")
+        .and_then(|root| Some(Path::new(&root).join(path.strip_prefix("/").ok()?)));
+    #[cfg(not(target_arch = "arm"))]
+    let path = preview.as_deref().unwrap_or(path);
     let file = File::open(path).ok()?;
     let metadata = file.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > limit as u64 {
@@ -227,13 +233,45 @@ fn decode(bytes: &[u8]) -> Option<Artwork> {
     limits.max_alloc = Some(32 * 1024 * 1024);
     reader.limits(limits);
     let image = reader.decode().ok()?;
-    let pixels = thumbnail(image.into_rgba8());
-    let backdrop = backdrop(&pixels);
+    let image = image.into_rgba8();
+    let backdrop = backdrop(&image);
+    let pixels = thumbnail(trim(image, backdrop));
     Some(Artwork {
         key: String::new(),
         pixels,
         backdrop,
     })
+}
+
+/// Cuts the empty margin around a logo, transparent or in the card's own flat colour, so
+/// logos fill their cards evenly however much padding their files carry.
+fn trim(image: RgbaImage, backdrop: [[u8; 3]; 2]) -> RgbaImage {
+    let flat = backdrop[0] == backdrop[1];
+    let empty = |pixel: &image::Rgba<u8>| {
+        pixel[3] < 16
+            || (flat
+                && pixel[3] >= 230
+                && (0..3).all(|channel| pixel[channel].abs_diff(backdrop[0][channel]) <= 12))
+    };
+    let (width, height) = image.dimensions();
+    let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
+    for (x, y, pixel) in image.enumerate_pixels() {
+        if !empty(pixel) {
+            left = left.min(x);
+            top = top.min(y);
+            right = right.max(x + 1);
+            bottom = bottom.max(y + 1);
+        }
+    }
+    // A blank icon, or a speck that would only be magnified, stays as it is.
+    if right <= left || bottom <= top || (right - left).max(bottom - top) * 4 < width.max(height) {
+        return image;
+    }
+    // A thin rim keeps the logo's antialiased edge off the texture's border.
+    let rim = ((right - left).max(bottom - top) / 50).max(1);
+    let (left, top) = (left.saturating_sub(rim), top.saturating_sub(rim));
+    let (right, bottom) = ((right + rim).min(width), (bottom + rim).min(height));
+    image::imageops::crop_imm(&image, left, top, right - left, bottom - top).to_image()
 }
 
 /// Scales with premultiplied alpha, so the colour of transparent pixels (often black) never

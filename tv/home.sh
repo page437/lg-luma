@@ -128,9 +128,19 @@ if [ "$COMMAND" = early ]; then
   [ "$(stat -c '%d %i' "$app/luma")" = "$(stat -c '%d %i' "$EXE")" ] || exit 1
   # Luma registers with SAM under this identity (src/platform.rs), as after the helper's apply.
   printf '%s\n' "$HOME_ID" >"$MARKER-target"
-  printf '%s\n' com.ecklf.luma >"$MARKER"
+  printf '%s\n' io.github.page437.luma >"$MARKER"
   pin_lastinput || printf '%s early: lastinput not pinned\n' "$(date)" >>"$STATE/boot.log"
   printf '%s early: Luma is Home (uptime %s)\n' "$(date)" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
+  # Optional: open one app or input once per cold boot, as soon as Luma has drawn. Its id is the
+  # only line of $STATE/start-app (written by the Systemtools app); Back then leads to Luma.
+  start=$(head -n 1 "$STATE/start-app" 2>/dev/null)
+  case "$start" in ''|*[!A-Za-z0-9._-]*) exit 0 ;; esac
+  (
+    i=0
+    while [ $i -lt 60 ] && ! grep -q 'first frame' /tmp/luma-home.log 2>/dev/null; do i=$((i + 1)); usleep 250000; done
+    luna-send -n 1 -w 5000 luna://com.webos.applicationManager/launch "{\"id\":\"$start\"}"
+    printf '%s early: start app %s (uptime %s)\n' "$(date)" "$start" "$(cut -d' ' -f1 /proc/uptime)" >>"$STATE/boot.log"
+  ) </dev/null >/dev/null 2>&1 9>&- &
   exit 0
 fi
 if [ "$COMMAND" = boot ]; then

@@ -11,7 +11,7 @@ const metadata = ['appinfo.json', 'Cargo.toml', 'Cargo.lock', 'readme.md'];
 
 test('installed native launcher supports Home Chooser without an API install dependency', async () => {
   const app = JSON.parse(await fs.readFile(path.join(root, 'appinfo.json'), 'utf8'));
-  assert.equal(app.id, 'com.ecklf.luma');
+  assert.equal(app.id, 'io.github.page437.luma');
   assert.equal(app.type, 'native');
   assert.ok(app.appCategory.includes('home'));
   assert.notEqual(app.defaultWindowType, 'overlay', 'Luma is a full-screen navigation root');
@@ -65,7 +65,7 @@ test('version sync changes only release versions and is idempotent', async (t) =
   );
   assert.equal(
     after[3],
-    before[3].replaceAll(`com.ecklf.luma_${previous}_arm.ipk`, 'com.ecklf.luma_3.1.0_arm.ipk'),
+    before[3].replaceAll(`io.github.page437.luma_${previous}_arm.ipk`, 'io.github.page437.luma_3.1.0_arm.ipk'),
   );
   assert.deepEqual((await syncVersions(directory, { check: true })).changed, []);
   assert.deepEqual((await syncVersions(directory)).changed, []);

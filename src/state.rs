@@ -55,7 +55,22 @@ pub const APP_SWITCHER_SETTING: usize = 24;
 pub const TV_INPUT_ROW: usize = 18;
 /// App drawer row: the grid turns opaque before the motion ends (smooth_drawer_fade).
 pub const SMOOTH_DRAWER_FADE_SETTING: usize = 19;
+pub const TILE_SIZE_SETTING: usize = 25;
 pub const APPS_COLUMNS: usize = 6;
+
+/// Card geometry of the app grid.
+#[derive(Clone, Copy, Debug)]
+pub struct Grid {
+    pub columns: usize,
+    pub width: f32,
+    pub height: f32,
+    pub pitch_x: f32,
+    pub pitch_y: f32,
+    pub name_top: f32,
+    pub name_size: f32,
+    /// Names under every card, not only the focused one.
+    pub all_names: bool,
+}
 pub const DRAWER_PADDING: f32 = 24.;
 pub const DRAWER_NAME_TOP: f32 = 12.;
 pub const DRAWER_NAME_HEIGHT: f32 = 28.;
@@ -324,6 +339,7 @@ pub enum Subpage {
     Language,
     AppSorting,
     AppDrawerStyle,
+    TileSize,
     AppDrawer,
     AppSwitcher,
     SwitcherStyle,
@@ -423,6 +439,8 @@ pub const KEYS: [&str; 40] = [
 ];
 
 pub struct State {
+    /// The app grid is the root page: no widgets, no favorites dock (see use_apps_home).
+    pub apps_home: bool,
     pub widget_position_cell: usize,
     pub active_weather: HomeWidget,
     pub extra_weather: Vec<weather::Weather>,
@@ -516,6 +534,7 @@ impl State {
     }
     pub fn new(preferences: Preferences) -> Self {
         Self {
+            apps_home: false,
             page: Page::Home,
             focus: Target::Nav(0),
             inventory: Inventory::default(),
@@ -715,7 +734,7 @@ impl State {
 
     pub fn tick(&mut self) {
         let now = Instant::now();
-        let goal = if self.page == Page::Apps { 1. } else { 0. };
+        let goal = self.drawer_goal();
         let dt = now
             .duration_since(self.drawer_updated)
             .as_secs_f32()
@@ -818,6 +837,37 @@ impl State {
         }
     }
 
+    /// Make the full app grid the start page. Pinned apps keep their order at its front.
+    pub fn use_apps_home(&mut self) {
+        self.apps_home = true;
+        self.page = Page::Apps;
+        self.drawer_visibility = 1.;
+    }
+
+    pub fn home_page(&self) -> Page {
+        if self.apps_home {
+            Page::Apps
+        } else {
+            Page::Home
+        }
+    }
+
+    /// Where the drawer motion ends on the current page. The grid never moves as start page.
+    fn drawer_goal(&self) -> f32 {
+        if self.apps_home || self.page == Page::Apps {
+            1.
+        } else {
+            0.
+        }
+    }
+
+    pub fn settings_order(&self) -> impl Iterator<Item = usize> + use<> {
+        let apps_home = self.apps_home;
+        SETTINGS_ORDER
+            .into_iter()
+            .filter(move |section| !apps_home || *section != WIDGETS_SECTION)
+    }
+
     pub fn page_index(&self) -> usize {
         match self.page {
             Page::Home => 0,
@@ -827,7 +877,7 @@ impl State {
     }
 
     pub fn animating(&self) -> bool {
-        (self.drawer_visibility != if self.page == Page::Apps { 1. } else { 0. })
+        (self.drawer_visibility != self.drawer_goal())
             || (!self.preferences.reduced_motion
                 && self.input_status_visibility.iter().any(|(id, value)| {
                     *value != if self.input_status_active(id) { 1. } else { 0. }
@@ -852,7 +902,7 @@ impl State {
         self.open(0);
         // A system relaunch reveals Home directly, not the previous app's drawer
         // closing over it. Ordinary navigation keeps its open/close animation.
-        self.drawer_visibility = 0.;
+        self.drawer_visibility = self.drawer_goal();
         pending
     }
 
@@ -863,7 +913,7 @@ impl State {
         self.page = match index {
             1 => Page::Apps,
             2 => Page::Settings,
-            _ => Page::Home,
+            _ => self.home_page(),
         };
         self.focus = Target::Nav(self.page_index());
         self.scroll = 0.;
@@ -874,7 +924,7 @@ impl State {
         self.moving = None;
         self.subpage = None;
         self.panel_started = None;
-        if self.page == Page::Home {
+        if self.page == self.home_page() {
             self.focus = self.first_content();
         } else if self.page == Page::Settings {
             self.section = 0;
@@ -882,7 +932,7 @@ impl State {
         }
         self.drawer_updated = Instant::now();
         if self.preferences.reduced_motion {
-            self.drawer_visibility = if self.page == Page::Apps { 1. } else { 0. };
+            self.drawer_visibility = self.drawer_goal();
         }
         self.dirty = true;
     }
@@ -982,6 +1032,9 @@ impl State {
 
     /// Backfill the six visible dock slots without changing saved favorites.
     pub fn dock_apps(&self) -> Vec<&App> {
+        if self.apps_home {
+            return vec![];
+        }
         let mut apps = self.favorite_apps();
         if apps.len() < HOME_DOCK_SLOTS {
             let mut remaining: Vec<_> = self
@@ -1057,11 +1110,57 @@ impl State {
     pub fn apps_viewport(&self) -> Rect {
         let content = self.content_viewport();
         // Let scrolling cards continue behind the floating dock, up to its card edge.
-        let top = 164.8;
+        // Without a dock the grid starts right below the header, with room for the focus ring.
+        let top = if self.apps_home { 124. } else { 164.8 };
         Rect::new(content.x, top, content.w, content.y + content.h - top)
     }
 
+    pub fn grid(&self) -> Grid {
+        use crate::model::TileSize;
+        let names = self.preferences.show_drawer_app_names;
+        if !self.apps_home {
+            return Grid {
+                columns: APPS_COLUMNS,
+                width: HOME_TILE_WIDTH,
+                height: HOME_TILE_HEIGHT,
+                pitch_x: HOME_TILE_PITCH,
+                pitch_y: HOME_TILE_HEIGHT + if names { 64. } else { 38.4 },
+                name_top: DRAWER_NAME_TOP,
+                name_size: 22.,
+                all_names: false,
+            };
+        }
+        let (columns, gap, name_size) = match self.preferences.tile_size {
+            TileSize::Large => (6, 26.4, 22.),
+            TileSize::Medium => (8, 24., 19.),
+            TileSize::Small => (10, 22., 17.),
+            TileSize::Tiny => (12, 20., 15.),
+        };
+        let strip = HOME_STRIP_RIGHT - HOME_STRIP_LEFT;
+        let width = (strip - gap * (columns - 1) as f32) / columns as f32;
+        let height = width * HOME_TILE_HEIGHT / HOME_TILE_WIDTH;
+        let name_top = 9.;
+        Grid {
+            columns,
+            width,
+            height,
+            pitch_x: width + gap,
+            pitch_y: height
+                + if names {
+                    name_top + name_size * 1.3 + gap * 0.8
+                } else {
+                    gap
+                },
+            name_top,
+            name_size,
+            all_names: true,
+        }
+    }
+
     pub fn drawer_grid_top(&self) -> f32 {
+        if self.apps_home {
+            return 152.8;
+        }
         // Pinned artwork height, glass inset, then the matching outer list padding.
         164.8 + HOME_TILE_HEIGHT + HOME_DOCK_PADDING + DRAWER_PADDING
     }
@@ -1203,7 +1302,7 @@ impl State {
                 return true;
             }
             return false;
-        } else if self.page == Page::Apps && self.scroll == 0. && y > 0. {
+        } else if self.page == Page::Apps && !self.apps_home && self.scroll == 0. && y > 0. {
             self.open(0);
             self.focus = self.first_content();
             self.pointer = true;
@@ -2058,6 +2157,10 @@ impl State {
                 self.subpage = Some(Subpage::AppDrawer);
                 Target::Setting(15)
             }
+            Some(Subpage::TileSize) => {
+                self.subpage = Some(Subpage::AppDrawer);
+                Target::Setting(TILE_SIZE_SETTING)
+            }
             Some(Subpage::WebAccess) => Target::Setting(WEB_ACCESS_SETTING),
             Some(Subpage::GuestWifi) => Target::GuestWifiSettings,
             Some(Subpage::AppDrawer) => Target::Setting(13),
@@ -2804,6 +2907,7 @@ impl State {
                         | Subpage::AppDrawerStyle,
                     ) => 2,
                     Some(Subpage::SwitcherStyle) => crate::model::SwitcherStyle::ALL.len(),
+                    Some(Subpage::TileSize) => crate::model::TileSize::ALL.len(),
                     Some(Subpage::WeatherIcons) => crate::model::WeatherIconStyle::ALL.len(),
                     Some(Subpage::InputIcons(_)) => crate::model::INPUT_ICONS.len() + 1,
                     Some(Subpage::RemoteShortcut) => crate::web_settings::SHORTCUT_OPTIONS.len(),
@@ -2869,7 +2973,8 @@ impl State {
                 return vec![];
             }
             if let Target::Sidebar(index) = self.focus {
-                let position = SETTINGS_ORDER
+                let order: Vec<usize> = self.settings_order().collect();
+                let position = order
                     .iter()
                     .position(|section| *section == index)
                     .unwrap_or(0);
@@ -2886,12 +2991,12 @@ impl State {
                         if position == 0 {
                             Target::SettingsMenu
                         } else {
-                            Target::Sidebar(SETTINGS_ORDER[position - 1])
+                            Target::Sidebar(order[position - 1])
                         },
                         controls,
                     ),
                     Direction::Down => self.focus(
-                        Target::Sidebar(SETTINGS_ORDER[(position + 1) % SECTION_COUNT]),
+                        Target::Sidebar(order[(position + 1) % order.len()]),
                         controls,
                     ),
                     Direction::Left => {}
@@ -3060,6 +3165,7 @@ impl State {
             if self.page == Page::Apps
                 && let Target::App(id) = &self.focus
             {
+                let columns = self.grid().columns;
                 let apps = self.apps();
                 if let Some(index) = apps.iter().position(|app| &app.id == id) {
                     // A preceding row may be above the visible scroll region.
@@ -3072,12 +3178,12 @@ impl State {
                         Direction::Right => {
                             Some(Target::App(apps[(index + 1) % apps.len()].id.clone()))
                         }
-                        Direction::Up if index < APPS_COLUMNS => {
+                        Direction::Up if index < columns => {
                             let target = self
                                 .dock_apps()
                                 .get(index.min(self.dock_apps().len().saturating_sub(1)))
                                 .map_or(
-                                    if index < 3 {
+                                    if index < columns / 2 {
                                         self.first_input_target()
                                     } else {
                                         Target::SettingsMenu
@@ -3089,14 +3195,10 @@ impl State {
                             self.open(0);
                             Some(target)
                         }
-                        Direction::Up => Some(Target::App(apps[index - APPS_COLUMNS].id.clone())),
-                        Direction::Down
-                            if (index / APPS_COLUMNS + 1) * APPS_COLUMNS < apps.len() =>
-                        {
-                            Some(Target::App(
-                                apps[(index + APPS_COLUMNS).min(apps.len() - 1)].id.clone(),
-                            ))
-                        }
+                        Direction::Up => Some(Target::App(apps[index - columns].id.clone())),
+                        Direction::Down if (index / columns + 1) * columns < apps.len() => Some(
+                            Target::App(apps[(index + columns).min(apps.len() - 1)].id.clone()),
+                        ),
                         _ => None,
                     };
                     if let Some(next) = next {
@@ -5160,9 +5262,25 @@ impl State {
                     }
                     13 => {
                         self.subpage = Some(Subpage::AppDrawer);
-                        self.focus = Target::Setting(15);
+                        self.focus = Target::Setting(if self.apps_home {
+                            TILE_SIZE_SETTING
+                        } else {
+                            15
+                        });
                         self.scroll = 0.;
                         self.panel_started = (!self.preferences.reduced_motion).then(Instant::now);
+                        return vec![];
+                    }
+                    TILE_SIZE_SETTING => {
+                        self.subpage = Some(Subpage::TileSize);
+                        self.focus = Target::Choice(
+                            crate::model::TileSize::ALL
+                                .iter()
+                                .position(|size| *size == self.preferences.tile_size)
+                                .unwrap_or(0),
+                        );
+                        self.scroll = 0.;
+                        self.animate_panel();
                         return vec![];
                     }
                     15 => {
@@ -5356,6 +5474,12 @@ impl State {
                     Some(Subpage::AppDrawerStyle) => {
                         self.preferences.app_drawer_style =
                             crate::model::AppDrawerStyle::ALL[index.min(1)];
+                    }
+                    Some(Subpage::TileSize) => {
+                        let Some(&size) = crate::model::TileSize::ALL.get(index) else {
+                            return vec![];
+                        };
+                        self.preferences.tile_size = size;
                     }
                     Some(Subpage::SwitcherStyle) => {
                         let Some(&style) = crate::model::SwitcherStyle::ALL.get(index) else {

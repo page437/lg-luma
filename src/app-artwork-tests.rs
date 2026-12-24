@@ -277,7 +277,8 @@ fn transparent_edges_keep_the_logo_colour_when_scaled() {
     for pixel in pixels.pixels().filter(|pixel| pixel[3] > 0) {
         assert!(pixel[0].min(pixel[1]).min(pixel[2]) >= 245, "{pixel:?}");
     }
-    let beside = pixels.get_pixel(128, 103);
+    // The margin is trimmed to a thin transparent rim.
+    let beside = pixels.get_pixel(128, 2);
     assert_eq!(beside[3], 0);
     assert!(beside[0] >= 245, "transparent neighbour {beside:?}");
 }
@@ -783,4 +784,32 @@ fn reset_discards_prefetch_backlog_and_queued_requests() {
     assert_eq!(service.cache.borrow().entries.len(), 1);
     assert!(service.cache.borrow().entries.contains_key(&current));
     assert!(observed.try_recv().is_err());
+}
+
+#[test]
+fn padded_icons_fill_their_card_whatever_margin_the_file_has() {
+    // An unknown app's small logo on a transparent and on a flat margin.
+    for margin in [[0, 0, 0, 0], [255, 255, 255, 255]] {
+        let mut image = RgbaImage::from_pixel(100, 100, image::Rgba(margin));
+        for y in 40..60 {
+            for x in 30..70 {
+                image.put_pixel(x, y, image::Rgba([200, 30, 30, 255]));
+            }
+        }
+        let backdrop = backdrop(&image);
+        let trimmed = trim(image, backdrop);
+        assert_eq!(trimmed.dimensions(), (42, 22));
+    }
+    // Full-bleed, blank and speck-sized artwork keeps its size.
+    let mut bleed = RgbaImage::new(100, 100);
+    for (x, _, pixel) in bleed.enumerate_pixels_mut() {
+        *pixel = image::Rgba([(x * 2) as u8, 90, 40, 255]);
+    }
+    let blank = RgbaImage::new(100, 100);
+    let mut speck = RgbaImage::new(100, 100);
+    speck.put_pixel(50, 50, image::Rgba([255, 0, 0, 255]));
+    for image in [bleed, blank, speck] {
+        let backdrop = backdrop(&image);
+        assert!(trim(image, backdrop).width() >= 90);
+    }
 }

@@ -679,7 +679,8 @@ fn live_preview(
     let scene = if on_screen {
         view::scene(state, assets, now)
     } else {
-        let page = std::mem::replace(&mut state.page, state::Page::Home);
+        let home = state.home_page();
+        let page = std::mem::replace(&mut state.page, home);
         let focus = std::mem::replace(&mut state.focus, state::Target::Nav(0));
         let overlay = state.overlay.take();
         let subpage = state.subpage.take();
@@ -1198,19 +1199,23 @@ fn run() -> Result<(), String> {
     }
     let assets = view::Assets::load(root, webos)?;
     startup_stage("asset metadata");
-    let public_update_checks = update::public_checks_enabled(
-        !options.script.is_empty(),
-        options.test_update_version.is_some(),
-    );
+    // Upstream's feed offers the original Luma. This fork is updated through Homebrew Channel.
+    let public_update_checks = false;
     if webos && let Some(directory) = preferences_path.parent() {
         app_artwork::set_disk_cache(directory.join("icon-cache"));
         renderer::set_program_cache(directory.join("shader-cache"));
         preload::set_image_cache(directory.join("image-cache"));
+        platform::set_inventory_cache(directory.join("inventory-cache.json"));
     }
     let mut state = State::new(initial_preferences);
+    // This fork starts in the app grid. LUMA_CLASSIC_HOME=1 shows upstream's Home instead.
+    if std::env::var("LUMA_CLASSIC_HOME").as_deref() != Ok("1") {
+        state.use_apps_home();
+    }
     // Switcher-only launches already returned above. A preloaded Home must wait
     // for its first visible launch, respecting any changes made during preload.
-    let check_guide = (webos || options.test_whats_new) && options.test_extra_apps == 0;
+    // Upstream's feature guide describes widgets and the dock; it stays available in Settings.
+    let check_guide = options.test_whats_new && options.test_extra_apps == 0;
     let mut guide_pending = check_guide && options.start_hidden();
     if check_guide && !options.start_hidden() && state.whats_new_due() {
         state.show_whats_new(0);
@@ -1309,6 +1314,10 @@ fn run() -> Result<(), String> {
     if check_guide && !preferences_path.exists() {
         // Remember a clean install even if the owner never changes a setting.
         services.apply([Effect::Save], &mut state);
+    }
+    if webos && let Some(inventory) = platform::cached_inventory() {
+        state.set_inventory(inventory, None);
+        startup_stage("cached app inventory");
     }
     services.apply([Effect::Refresh], &mut state);
     let mut tv_clock_refresh = TvClockRefresh::default();
@@ -2039,7 +2048,7 @@ fn run() -> Result<(), String> {
                     );
                     if initial_focus
                         && state.focus == Target::Nav(0)
-                        && state.page == state::Page::Home
+                        && state.page == state.home_page()
                     {
                         state.focus = state.first_content();
                     }
@@ -3328,6 +3337,7 @@ fn idle_subpages(state: &state::State) -> Vec<(usize, state::Subpage)> {
         AppDrawer,
         AppSorting,
         AppDrawerStyle,
+        TileSize,
         AppSwitcher,
         SwitcherStyle,
     ]

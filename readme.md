@@ -1,4 +1,21 @@
-# Luma
+# Luma Apps
+
+**This is a fork of [ecklf/lg-luma](https://github.com/ecklf/lg-luma)**, extended by page437 with [claude.ai](https://claude.ai). The launcher itself is the work of ecklf and contributors (MIT).
+
+*Deutsch:* Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channel.
+
+- **Direkt alle Apps als Kacheln**, ohne Widgets und ohne Favoritenleiste
+- **Vier Kachelgrößen** unter Einstellungen → App-Übersicht: groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite
+- **Gleichmäßig große Icons**, auch für neu installierte Apps
+- **Schnell nach dem Einschalten:** Luma kann das LG-Menü ersetzen und steht nach einem Kaltstart nach rund 24 Sekunden im Bild (gemessen auf webOS 6.5.3), ohne LG-Menü oder HDMI-Eingang davor
+
+**Als Startbildschirm einschalten:** in der App [Systemtools](https://github.com/page437/webos-systemtools) unter „Startbildschirm und Start-App“. Dort geht es auch zurück zum LG-Menü. Den Home Chooser vorher deinstallieren, beide zusammen stören sich.
+
+Beide Apps gibt es über die Adresse `https://raw.githubusercontent.com/page437/webos-apps/main/repo.json` im Homebrew Channel. Diese Fassung hat die eigene Kennung `io.github.page437.luma` und kann neben dem Original installiert sein. Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel.
+
+Everything below is the original documentation. Parts about widgets, the dock and the updater do not apply to this fork.
+
+---
 
 A native launcher for rooted LG webOS TVs, inspired by Apple TV.
 
@@ -178,7 +195,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/com.ecklf.luma_3.28.0_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_1.0.1_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -186,7 +203,7 @@ In the TV's root shell:
 
 ```sh
 luna-send -i luna://com.webos.appInstallService/dev/install \
-  '{"id":"com.ecklf.luma","ipkUrl":"/tmp/luma.ipk","subscribe":true}'
+  '{"id":"io.github.page437.luma","ipkUrl":"/tmp/luma.ipk","subscribe":true}'
 ```
 
 Wait for installation to succeed, then press Ctrl+C to close the subscription.
@@ -216,7 +233,7 @@ We recommend [Home Chooser](https://github.com/webosbrew/home-chooser/) to make 
 Disable only the methods you previously enabled. Run shell commands over SSH as root on the TV.
 
 - **Home takeover:** `sh /var/lib/luma-home/home.sh disable` (`restore` also works).
-- **Autostart:** `sh /media/developer/apps/usr/palm/applications/com.ecklf.luma/autostart.sh disable`.
+- **Autostart:** `sh /media/developer/apps/usr/palm/applications/io.github.page437.luma/autostart.sh disable`.
 - **Home button mapping:** Set **Settings → Remote → Open Luma with** to **Off**, or remove the Home action in [LG Input Hook](https://github.com/Simon34545/lginputhook) or your other mapper.
 
 ### Takeover Method
@@ -229,7 +246,7 @@ Check that Luma opens normally. Disable autostart, any Home button mapping and a
 replacement before enabling takeover:
 
 ```sh
-APP=/media/developer/apps/usr/palm/applications/com.ecklf.luma
+APP=/media/developer/apps/usr/palm/applications/io.github.page437.luma
 sh "$APP/home.sh" enable
 ```
 
@@ -284,7 +301,7 @@ LG Home's original files remain underneath, using the same approach as
 Open Luma 25 seconds after a full cold boot. Run in the TV's root SSH shell:
 
 ```sh
-sh /media/developer/apps/usr/palm/applications/com.ecklf.luma/autostart.sh enable
+sh /media/developer/apps/usr/palm/applications/io.github.page437.luma/autostart.sh enable
 ```
 
 Use this when takeover is disabled. It launches Luma as a regular app and does not remap the Home button.
@@ -292,7 +309,7 @@ Use this when takeover is disabled. It launches Luma as a regular app and does n
 Disable before enabling takeover or uninstalling Luma:
 
 ```sh
-sh /media/developer/apps/usr/palm/applications/com.ecklf.luma/autostart.sh disable
+sh /media/developer/apps/usr/palm/applications/io.github.page437.luma/autostart.sh disable
 ```
 
 ### Optional power-on and Back/Exit policy (webOS 5/6)
@@ -327,7 +344,7 @@ Leave Home unmapped if you use Home Chooser or Home takeover.
 Stop any other remapper first. Nothing is saved.
 
 ```sh
-cd /media/developer/apps/usr/palm/applications/com.ecklf.luma
+cd /media/developer/apps/usr/palm/applications/io.github.page437.luma
 ./luma-helper shortcut replace netflix
 ```
 
@@ -521,7 +538,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `com.ecklf.luma_3.28.0_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_1.0.1_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

@@ -211,6 +211,30 @@ impl AppDrawerStyle {
     }
 }
 
+/// Card size in the app grid; smaller cards show more apps at once.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TileSize {
+    Large,
+    Medium,
+    #[default]
+    Small,
+    Tiny,
+}
+
+impl TileSize {
+    pub const ALL: [Self; 4] = [Self::Large, Self::Medium, Self::Small, Self::Tiny];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Large => "tileLarge",
+            Self::Medium => "tileMedium",
+            Self::Small => "tileSmall",
+            Self::Tiny => "tileTiny",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SwitcherStyle {
@@ -538,6 +562,7 @@ pub struct Preferences {
     pub app_sorting: AppSorting,
     pub app_drawer_style: AppDrawerStyle,
     pub show_drawer_app_names: bool,
+    pub tile_size: TileSize,
     /// The drawer grid turns opaque at 70% of its motion, which keeps the animation at 60 fps
     /// on webOS 5 TVs; off, it fades in over the whole motion.
     pub smooth_drawer_fade: bool,
@@ -634,6 +659,7 @@ impl Default for Preferences {
             app_sorting: AppSorting::default(),
             app_drawer_style: AppDrawerStyle::default(),
             show_drawer_app_names: false,
+            tile_size: TileSize::default(),
             smooth_drawer_fade: true,
             keyboard_keycode_text: false,
             app_launch_counts: BTreeMap::new(),

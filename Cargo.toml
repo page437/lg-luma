@@ -1,6 +1,6 @@
 [package]
 name = "luma"
-version = "3.28.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.89"
 publish = false
@@ -11,6 +11,12 @@ description = "A remote-first native launcher for rooted LG webOS TVs"
 [workspace]
 members = ["vector-geometry", "tools/vector-assets", "tv-helper", "widget-runtime"]
 resolver = "3"
+exclude = ["vendor"]
+
+[patch.crates-io]
+# These crates name the launcher's app id; see vendor/README.md.
+magic-mapper-runtime = { path = "vendor/magic-mapper-runtime" }
+magic-mapper-webos = { path = "vendor/magic-mapper-webos" }
 
 [features]
 default = ["fast-preview"]

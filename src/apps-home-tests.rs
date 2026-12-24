@@ -1,0 +1,101 @@
+//! The app grid as Home: every app as a card, in four sizes, without widgets or a dock.
+use crate::{
+    model::{App, Inventory, Preferences, TileSize},
+    renderer::Draw,
+    state::{Direction, Page, Rect, State, Target},
+    view,
+};
+
+fn state(count: usize, size: TileSize) -> State {
+    let mut state = State::new(Preferences {
+        tile_size: size,
+        show_drawer_app_names: true,
+        favorites: Some(vec![]),
+        reduced_motion: true,
+        ..Default::default()
+    });
+    state.use_apps_home();
+    state.set_inventory(
+        Inventory {
+            apps: (0..count)
+                .map(|i| App::new(&format!("test.app{i:03}"), &format!("App {i:03}")))
+                .collect(),
+            inputs: vec![],
+        },
+        None,
+    );
+    state
+}
+
+#[test]
+fn every_size_has_its_columns_inside_the_screen_margins() {
+    for (size, columns) in TileSize::ALL.into_iter().zip([6, 8, 10, 12]) {
+        let grid = state(60, size).grid();
+        assert_eq!(grid.columns, columns);
+        let right = 84. + (columns - 1) as f32 * grid.pitch_x + grid.width;
+        assert!((right - 1836.).abs() < 0.5, "{size:?}: {right}");
+        assert!(grid.pitch_y > grid.height + grid.name_top + grid.name_size);
+    }
+}
+
+#[test]
+fn small_cards_show_56_apps_at_once() {
+    for size in [TileSize::Small, TileSize::Tiny] {
+        let state = state(56, size);
+        let grid = state.grid();
+        let rows = 56_usize.div_ceil(grid.columns);
+        assert!(state.drawer_grid_top() + rows as f32 * grid.pitch_y <= 1080.);
+    }
+}
+
+#[test]
+fn remote_moves_by_row_in_every_size() {
+    for size in TileSize::ALL {
+        let mut state = state(60, size);
+        let columns = state.grid().columns;
+        let ids: Vec<_> = state
+            .drawer_apps()
+            .iter()
+            .map(|app| app.id.clone())
+            .collect();
+        assert_eq!(state.page, Page::Apps);
+        state.focus = Target::App(ids[1].clone());
+        let _ = state.direction(Direction::Down, &[]);
+        assert_eq!(
+            state.focus,
+            Target::App(ids[1 + columns].clone()),
+            "{size:?}"
+        );
+        let _ = state.direction(Direction::Up, &[]);
+        assert_eq!(state.focus, Target::App(ids[1].clone()), "{size:?}");
+    }
+}
+
+#[test]
+fn scene_has_a_card_and_a_name_for_every_app_and_no_dock() {
+    let state = state(20, TileSize::Small);
+    assert!(state.dock_apps().is_empty());
+    let assets = view::Assets {
+        root: Default::default(),
+        version: "test".into(),
+        metrics: Default::default(),
+        artwork: crate::app_artwork::Service::new(false),
+    };
+    let scene = view::scene(&state, &assets, time::OffsetDateTime::UNIX_EPOCH);
+    for i in 0..20 {
+        let name = format!("App {i:03}");
+        let shown = scene
+            .draw
+            .iter()
+            .filter(|draw| matches!(draw, Draw::Text(text, ..) if text.as_str() == name))
+            .count();
+        assert_eq!(shown, 1, "{name}");
+    }
+    let cards: Vec<Rect> = scene
+        .controls
+        .iter()
+        .filter(|hit| matches!(hit.target, Target::App(_)))
+        .map(|hit| hit.rect)
+        .collect();
+    assert_eq!(cards.len(), 20);
+}

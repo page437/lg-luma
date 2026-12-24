@@ -210,6 +210,7 @@ impl Dock<'_> {
             self.prefs.language,
             radius,
             card.exposed(),
+            true,
         );
         if !selected {
             if card.depth > 0. {

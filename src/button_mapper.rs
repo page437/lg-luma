@@ -1383,7 +1383,7 @@ impl Preview {
             }
             Request::Apps => {
                 return Ok(
-                    json!({"apps":[{"id":"com.ecklf.luma","title":"Luma","removable":true},{"id":"com.webos.app.browser","title":"Browser","removable":false}]}),
+                    json!({"apps":[{"id":"io.github.page437.luma","title":"Luma","removable":true},{"id":"com.webos.app.browser","title":"Browser","removable":false}]}),
                 );
             }
             // SDL and scripted presses complete discovery, never a fixed simulated key.

@@ -27,7 +27,7 @@ use std::{
 };
 use time::{OffsetDateTime, UtcOffset};
 
-const ID: &str = "com.ecklf.luma.nativeprobe";
+const ID: &str = "io.github.page437.luma.nativeprobe";
 const TV: bool = cfg!(all(target_os = "linux", target_arch = "arm"));
 fn history() -> Result<Vec<App>, String> {
     let entries = if TV {
@@ -39,7 +39,7 @@ fn history() -> Result<Vec<App>, String> {
         .into_iter()
         .map(|e| e.app)
         .filter(|a| {
-            !matches!(a.id.as_str(), ID | "com.ecklf.luma.overlayprobe")
+            !matches!(a.id.as_str(), ID | "io.github.page437.luma.overlayprobe")
                 && !crate::scroll_preview::is_placeholder(&a.id)
                 && platform::physical_port(&a.id).is_none()
         })

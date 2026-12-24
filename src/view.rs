@@ -7,11 +7,11 @@ use crate::{
     },
     renderer::{Color, Draw, TextStyle, WHITE},
     state::{
-        APPS_COLUMNS, APPS_SECTION, CONTROL_CENTER_SECTION, Control, DRAWER_NAME_HEIGHT,
-        DRAWER_NAME_TOP, HOME_DOCK_PADDING, HOME_DOCK_SLOTS, HOME_TILE_HEIGHT, HOME_TILE_PITCH,
-        HOME_TILE_WIDTH, INPUTS_SECTION, KEYS, Overlay, Page, Rect, SETTINGS_MARGIN,
-        SETTINGS_RIGHT, SETTINGS_WIDTH, SETTINGS_X, SYSTEM_SECTION, State, Subpage, TV_INPUT_ROW,
-        Target, TextField, TvInput, WIDGETS_SECTION,
+        APPS_COLUMNS, APPS_SECTION, CONTROL_CENTER_SECTION, Control, DRAWER_NAME_HEIGHT, Grid,
+        HOME_DOCK_PADDING, HOME_DOCK_SLOTS, HOME_TILE_HEIGHT, HOME_TILE_PITCH, HOME_TILE_WIDTH,
+        INPUTS_SECTION, KEYS, Overlay, Page, Rect, SETTINGS_MARGIN, SETTINGS_RIGHT, SETTINGS_WIDTH,
+        SETTINGS_X, SYSTEM_SECTION, State, Subpage, TV_INPUT_ROW, Target, TextField, TvInput,
+        WIDGETS_SECTION,
     },
     weather::Unit,
 };
@@ -56,7 +56,10 @@ impl Assets {
             root,
             version,
             metrics,
-            artwork: crate::app_artwork::Service::new(webos),
+            // Desktop previews can read icons copied from a TV (see app_artwork::read_bounded).
+            artwork: crate::app_artwork::Service::new(
+                webos || std::env::var_os("LUMA_PREVIEW_ROOT").is_some(),
+            ),
         })
     }
     fn path(&self, path: impl AsRef<Path>) -> String {
@@ -1155,18 +1158,19 @@ fn corner_menu(out: &mut Scene, state: &State, assets: &Assets) {
     out.draw.push(Draw::Clip(None));
 }
 
-fn drawer_label(assets: &Assets, app: &App, rect: Rect) -> Draw {
-    let (label, style) = assets.fit_line(&app.title, text(22., 550, -0.02), rect.w, 22.);
+fn drawer_label(assets: &Assets, app: &App, rect: Rect, grid: Grid, focused: bool) -> Draw {
+    let size = grid.name_size;
+    let (label, style) = assets.fit_line(&app.title, text(size, 550, -0.02), rect.w, size);
     Draw::Text(
         label,
         Rect::new(
             rect.x,
-            rect.y + rect.h + DRAWER_NAME_TOP,
+            rect.y + rect.h + grid.name_top,
             rect.w,
-            DRAWER_NAME_HEIGHT,
+            DRAWER_NAME_HEIGHT * size / 22.,
         ),
         style,
-        WHITE,
+        if focused { WHITE } else { c(0xffffff, 0.72) },
         true,
     )
 }
@@ -1176,15 +1180,18 @@ pub fn initial_drawer_labels(state: &State, assets: &Assets) -> Vec<Draw> {
     if !state.preferences.show_drawer_app_names {
         return Vec::new();
     }
+    let grid = state.grid();
     state
         .drawer_apps()
         .into_iter()
-        .take(4 * APPS_COLUMNS)
+        .take(if grid.all_names { 0 } else { 4 * APPS_COLUMNS })
         .map(|app| {
             drawer_label(
                 assets,
                 app,
                 Rect::new(0., 0., HOME_TILE_WIDTH, HOME_TILE_HEIGHT),
+                grid,
+                true,
             )
         })
         .collect()
@@ -1258,22 +1265,34 @@ fn tile(
     }
     let start = out.draw.len();
     let focused = state.focus == target;
+    let scale = rect.h / HOME_TILE_HEIGHT;
+    let radius = (APP_CARD_RADIUS * scale).max(13.);
+    let card = rect;
+    // Small cards need a clearer focus than the ring alone. Hit testing keeps the layout size.
+    let rect = if focused && state.apps_home {
+        rect.inset(-6. * scale.max(0.6))
+    } else {
+        rect
+    };
     out.shadow(
         rect,
-        APP_CARD_RADIUS,
-        if focused { 34. } else { 22. },
-        if focused { 14. } else { 9. },
+        radius,
+        if focused { 34. } else { 22. } * scale,
+        if focused { 14. } else { 9. } * scale,
         if focused { 0.4 } else { 0.165 },
     );
-    let favorite_color = app_face(
+    let favorite_color = app_face_inset(
         out,
         assets,
         app,
         rect,
         state.preferences.language,
-        APP_CARD_RADIUS,
+        radius,
+        rect,
+        !(state.grid().all_names && state.preferences.show_drawer_app_names),
     );
     if dock.is_none()
+        && !state.apps_home
         && state
             .preferences
             .favorites(&state.inventory.apps)
@@ -1315,9 +1334,13 @@ fn tile(
         );
     }
     if focused {
-        out.ring(rect, APP_CARD_RADIUS);
-        if dock.is_none() && state.page == Page::Apps && state.preferences.show_drawer_app_names {
-            out.draw.push(drawer_label(assets, app, rect));
+        out.ring(rect, radius);
+    }
+    if dock.is_none() && state.page == Page::Apps && state.preferences.show_drawer_app_names {
+        let grid = state.grid();
+        if focused || grid.all_names {
+            out.draw
+                .push(drawer_label(assets, app, card, grid, focused));
         }
     }
     if state.pressed.as_ref() == Some(&target) {
@@ -1427,10 +1450,12 @@ pub(crate) fn app_face(
     language: Language,
     radius: f32,
 ) -> Color {
-    app_face_inset(out, assets, app, rect, language, radius, rect)
+    app_face_inset(out, assets, app, rect, language, radius, rect, true)
 }
 
 /// The card surface extends under its neighbor. Center its artwork on the exposed part.
+/// `label` writes the title on cards without artwork; cards with a caption need only a mark.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn app_face_inset(
     out: &mut Scene,
     assets: &Assets,
@@ -1439,6 +1464,7 @@ pub(crate) fn app_face_inset(
     language: Language,
     radius: f32,
     visible: Rect,
+    label: bool,
 ) -> Color {
     let logo = crate::branding::for_key(&app.brand);
     let artwork = logo
@@ -1493,7 +1519,18 @@ pub(crate) fn app_face_inset(
             true,
         );
     } else if !installed {
-        brand_mark(out, assets, app, visible, language);
+        if label || app.brand != "generic" {
+            brand_mark(out, assets, app, visible, language);
+        } else {
+            let size = visible.h * 0.36;
+            let (cx, cy) = visible.center();
+            out.icon(
+                assets,
+                "generic",
+                Rect::new(cx - size / 2., cy - size / 2., size, size),
+                c(0xffffff, 0.55),
+            );
+        }
     }
     favorite_color
 }
@@ -1773,7 +1810,9 @@ fn library(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime)
         out.fade(start, state.drawer_content_alpha(), 1.);
     }
     // The scrolling grid continues underneath the floating glass and pinned cards.
-    favorites_dock(out, state, assets);
+    if !state.apps_home {
+        favorites_dock(out, state, assets);
+    }
 }
 
 fn library_grid(out: &mut Scene, state: &State, assets: &Assets) {
@@ -1817,8 +1856,8 @@ fn library_grid(out: &mut Scene, state: &State, assets: &Assets) {
         usize::MAX
     };
     let mut cards = Vec::new();
-    for row in apps.chunks(APPS_COLUMNS).take(rows) {
-        let row_height = HOME_TILE_HEIGHT;
+    let grid = state.grid();
+    for row in apps.chunks(grid.columns).take(rows) {
         for (column, app) in row.iter().enumerate() {
             let start = out.draw.len();
             let focused = tile(
@@ -1827,10 +1866,10 @@ fn library_grid(out: &mut Scene, state: &State, assets: &Assets) {
                 assets,
                 app,
                 Rect::new(
-                    84. + column as f32 * HOME_TILE_PITCH,
+                    84. + column as f32 * grid.pitch_x,
                     y - s + offset,
-                    HOME_TILE_WIDTH,
-                    HOME_TILE_HEIGHT,
+                    grid.width,
+                    grid.height,
                 ),
                 None,
             );
@@ -1840,12 +1879,7 @@ fn library_grid(out: &mut Scene, state: &State, assets: &Assets) {
                 control.rect.y = y - s;
             }
         }
-        y += row_height
-            + if state.preferences.show_drawer_app_names {
-                64.
-            } else {
-                38.4
-            };
+        y += grid.pitch_y;
     }
     batch_cards(&mut out.draw, &cards);
     out.draw.push(Draw::Clip(None));
@@ -2522,7 +2556,28 @@ fn settings(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime
 
 fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
-    for (position, index) in crate::state::SETTINGS_ORDER.into_iter().enumerate() {
+    if state.apps_home {
+        for (line, y) in [
+            (
+                concat!(
+                    "Luma Apps ",
+                    env!("CARGO_PKG_VERSION"),
+                    " · based on Luma by ecklf"
+                ),
+                964.,
+            ),
+            ("extended by page437 with claude.ai", 990.),
+        ] {
+            out.text(
+                line,
+                Rect::new(SETTINGS_MARGIN + 12., y, SIDEBAR_WIDTH + 60., 26.),
+                text(17., 450, -0.01),
+                c(0xffffff, 0.5),
+                false,
+            );
+        }
+    }
+    for (position, index) in state.settings_order().enumerate() {
         let key = [
             "interface",
             "background",
@@ -2551,14 +2606,16 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
         };
         if state.section == index && state.subpage.is_some() {
             let nested_path = match &state.subpage {
-                Some(Subpage::AppDrawerStyle | Subpage::AppSorting) => Some(vec![
-                    language.t("appDrawer"),
-                    language.t(if state.subpage == Some(Subpage::AppDrawerStyle) {
-                        "style"
-                    } else {
-                        "sorting"
-                    }),
-                ]),
+                Some(Subpage::AppDrawerStyle | Subpage::AppSorting | Subpage::TileSize) => {
+                    Some(vec![
+                        language.t("appDrawer"),
+                        language.t(match state.subpage {
+                            Some(Subpage::AppDrawerStyle) => "style",
+                            Some(Subpage::TileSize) => "tileSize",
+                            _ => "sorting",
+                        }),
+                    ])
+                }
                 Some(Subpage::SwitcherStyle) => Some(vec![
                     language.t("appSwitcher"),
                     language.t("switcherAnimation"),
@@ -2641,6 +2698,7 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
                 Some(Subpage::Language) => language.t("language"),
                 Some(Subpage::AppSorting) => language.t("sorting"),
                 Some(Subpage::AppDrawerStyle) => language.t("style"),
+                Some(Subpage::TileSize) => language.t("tileSize"),
                 Some(Subpage::AppDrawer) => language.t("appDrawer"),
                 Some(Subpage::AppSwitcher) => language.t("appSwitcher"),
                 Some(Subpage::TextRendering) => language.t("textRendering"),
@@ -3071,7 +3129,16 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                         .draw(out, state, assets);
                 }
                 Subpage::AppDrawer => {
+                    // Drawer style and motion only exist with upstream's Home.
+                    let apps_home = state.apps_home;
                     for (position, (index, key, icon, value, chevron)) in [
+                        (
+                            crate::state::TILE_SIZE_SETTING,
+                            "tileSize",
+                            "grid",
+                            language.t(state.preferences.tile_size.label_key()),
+                            true,
+                        ),
                         (
                             15,
                             "style",
@@ -3110,6 +3177,11 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                         ),
                     ]
                     .into_iter()
+                    .filter(|(index, ..)| match *index {
+                        crate::state::TILE_SIZE_SETTING => apps_home,
+                        15 | crate::state::SMOOTH_DRAWER_FADE_SETTING => !apps_home,
+                        _ => true,
+                    })
                     .enumerate()
                     {
                         Row::setting(
@@ -3271,6 +3343,16 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                         language.t(style.label_key()),
                         None,
                         style == state.preferences.app_drawer_style,
+                    )
+                })
+                .collect(),
+            Subpage::TileSize => crate::model::TileSize::ALL
+                .into_iter()
+                .map(|size| {
+                    (
+                        language.t(size.label_key()),
+                        None,
+                        size == state.preferences.tile_size,
                     )
                 })
                 .collect(),

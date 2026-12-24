@@ -1,6 +1,6 @@
 # Single-IPK switcher experiment
 
-This build uses Luma's existing `com.ecklf.luma` identity, executable and
+This build uses Luma's existing `io.github.page437.luma` identity, executable and
 preferences. Installing it replaces the launcher on the TV. Keep a known-good
 Luma IPK for rollback and test with Home takeover disabled. The standalone
 probe can remain installed. Global shortcuts require mapper setup.
@@ -28,8 +28,8 @@ directly and then navigate into Advanced, Back returns to Quick Settings first.
 From the TV's SSH shell, either panel can be opened without a button mapping:
 
 ```sh
-luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"com.ecklf.luma","params":{"lumaQuickSettings":true}}'
-luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"com.ecklf.luma","params":{"lumaAdvancedSettings":true}}'
+luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"io.github.page437.luma","params":{"lumaQuickSettings":true}}'
+luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"io.github.page437.luma","params":{"lumaAdvancedSettings":true}}'
 ```
 
 The shortcut menu also offers other buttons and gestures. Single Back stays available for
@@ -106,7 +106,7 @@ From each panel’s main list, press Back once and check that no other panel or 
 1. With Luma stopped, start playback in another app. From a TV shell run:
 
    ```sh
-   luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"com.ecklf.luma","params":{"lumaSwitcher":true}}'
+   luna-send -n 1 luna://com.webos.applicationManager/launch '{"id":"io.github.page437.luma","params":{"lumaSwitcher":true}}'
    ```
 
    Look for `Luma switcher: cold launch` in the process log. Only the dock
@@ -167,7 +167,7 @@ From each panel’s main list, press Back once and check that no other panel or 
    Menu changes survive a cold launch and are visible in General on a paired device. Verify
    Information → Open LG Settings, then reopen the overlay to check focus restoration.
 
-10. With the dock open, launch `com.ecklf.luma` without parameters. Confirm
+10. With the dock open, launch `io.github.page437.luma` without parameters. Confirm
     the launcher opens and still renders and accepts input. Check an ordinary
     launch again after closing the dock. Reinstall the regular IPK to roll back.
 

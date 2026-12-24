@@ -2038,8 +2038,10 @@ impl Renderer {
             return;
         };
         texture.frame = self.frame;
-        let scale =
-            (rect.w * 0.68 / texture.width as f32).min(rect.h * 0.68 / texture.height as f32);
+        let scale = (rect.w * 0.7 / texture.width as f32)
+            .min(rect.h * 0.66 / texture.height as f32)
+            // Never enlarge a small file until it blurs.
+            .min(1.6);
         let w = texture.width as f32 * scale;
         let h = texture.height as f32 * scale;
         let id = texture.id;

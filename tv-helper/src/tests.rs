@@ -9,7 +9,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
-const DIR: &str = "/media/developer/apps/usr/palm/applications/com.ecklf.luma";
+const DIR: &str = "/media/developer/apps/usr/palm/applications/io.github.page437.luma";
 const EXE: &str = "/usr/bin/com.webos.app.home";
 const FILTER_SOURCE: &str = include_str!("../../tv/home-filter.js");
 // A child inherits open flock descriptors until exec, even with CLOEXEC. Keep
@@ -354,13 +354,13 @@ fn home_methods_reject_unknown_firmware_or_lifecycle() {
 #[test]
 fn only_luma_mounts_are_owned_even_after_package_replacement() {
     for root in [
-        "/developer/apps/usr/palm/applications/com.ecklf.luma/luma",
-        "/cryptofs/apps/usr/palm/applications/com.ecklf.luma/luma//deleted",
+        "/developer/apps/usr/palm/applications/io.github.page437.luma/luma",
+        "/cryptofs/apps/usr/palm/applications/io.github.page437.luma/luma//deleted",
     ] {
         assert!(home::exe_owned(root));
     }
     assert!(!home::exe_owned("/var/lib/other/launcher"));
-    assert!(!home::exe_owned("/com.ecklf.luma/luma/../other"));
+    assert!(!home::exe_owned("/io.github.page437.luma/luma/../other"));
 }
 #[test]
 fn executable_apply_mounts_marks_and_launches_then_restore_unmounts() {
@@ -783,7 +783,7 @@ fn static_splash_ignores_wallpaper_and_legacy_splash_preferences() {
 fn missing_or_invalid_static_splash_sources_preserve_staged_image() {
     let f = Fixture::new();
     f.put("/var/lib/luma-home/app/splash.png", b"old");
-    assert!(files::stage_splash(&f, Path::new("/tmp/com.ecklf.luma")).is_err());
+    assert!(files::stage_splash(&f, Path::new("/tmp/io.github.page437.luma")).is_err());
     fs::remove_file(f.p(&format!("{DIR}/splash.png"))).unwrap();
     assert!(files::stage_splash(&f, Path::new(DIR)).is_err());
     assert_eq!(f.read("/var/lib/luma-home/app/splash.png"), b"old");

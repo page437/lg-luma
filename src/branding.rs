@@ -103,7 +103,11 @@ pub const BRANDS: &[Brand] = &[
         &["com.fvp.ch4", "channel4", "all4.app"],
     ),
     brand("now-tv", "NOW / Now TV", &["now.tv", "nowtv"]),
-    brand("rtl-plus", "RTL+", &["tvnow", "com.tvnow.webos"]),
+    brand(
+        "rtl-plus",
+        "RTL+",
+        &["tvnow", "com.tvnow.webos", "com.netrtl.tvnow"],
+    ),
     brand("joyn", "Joyn", &["joyn"]),
     brand("waipu-tv", "waipu.tv", &["tv.waipu.app.waipu-lg"]),
     brand("zattoo", "Zattoo", &["zattoo", "com.zattoo.webapp"]),

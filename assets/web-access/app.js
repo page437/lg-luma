@@ -1240,7 +1240,7 @@ function buttonMapperSection() {
         row.press ? 'mapper-pick mapper-press' : 'mapper-pick',
       );
       if (row.disabled) pick.disabled = true;
-      if (row.appId === 'com.ecklf.luma') {
+      if (row.appId === 'io.github.page437.luma') {
         pick.append(create('span', 'thumb mapper-luma'));
       } else if (icons.has(row.appId)) {
         pick.append(thumb(icons.get(row.appId)));

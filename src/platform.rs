@@ -16,7 +16,7 @@ pub(crate) mod status;
 #[path = "platform-usb.rs"]
 mod usb;
 
-pub const APP_ID: &str = "com.ecklf.luma";
+pub const APP_ID: &str = "io.github.page437.luma";
 pub const HOME_ID: &str = "com.webos.app.home";
 pub const FULL_HOME_ID: &str = "com.webos.app.fullhome";
 
@@ -467,7 +467,7 @@ impl Platform {
             });
         }
         thread::spawn(move || {
-            let mut desktop_inventory = demo_inventory();
+            let mut desktop_inventory = preview_inventory().unwrap_or_else(demo_inventory);
             let mut desktop_tv_input = false;
             let mut storage = usb::Storage::default();
             while let Ok(request) = requests.recv() {
@@ -1223,11 +1223,55 @@ pub(crate) fn recent_call(command: &crate::recents::Command) -> Result<Value, St
     command_reply(&envelope)
 }
 
+/// The TV's last app list, so a start shows its cards before the TV answers.
+static INVENTORY_CACHE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_inventory_cache(path: std::path::PathBuf) {
+    let _ = INVENTORY_CACHE.set(path);
+}
+
+fn read_inventory(path: &std::path::Path) -> Option<Inventory> {
+    let reply = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let apps = normalize_apps(&reply).ok()?;
+    (!apps.is_empty()).then_some(Inventory {
+        apps,
+        inputs: vec![],
+    })
+}
+
+pub fn cached_inventory() -> Option<Inventory> {
+    read_inventory(INVENTORY_CACHE.get()?)
+}
+
+/// Desktop previews only: a saved listApps reply instead of the demo apps.
+fn preview_inventory() -> Option<Inventory> {
+    let mut inventory = read_inventory(std::env::var_os("LUMA_PREVIEW_APPS")?.as_ref())?;
+    inventory.inputs = demo_inventory().inputs;
+    Some(inventory)
+}
+
+fn cache_inventory(reply: &Value) {
+    let Some(path) = INVENTORY_CACHE.get() else {
+        return;
+    };
+    let Ok(bytes) = serde_json::to_vec(reply) else {
+        return;
+    };
+    if std::fs::read(path).is_ok_and(|old| old == bytes) {
+        return;
+    }
+    let temporary = path.with_extension("tmp");
+    if let Err(error) =
+        std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, path))
+    {
+        eprintln!("Luma inventory cache: {error}");
+    }
+}
+
 fn inventory(storage: &mut usb::Storage) -> Result<(Inventory, Option<String>), String> {
-    let apps = normalize_apps(&inventory_read(
-        "luna://com.webos.applicationManager/listApps",
-        "apps",
-    )?)?;
+    let reply = inventory_read("luna://com.webos.applicationManager/listApps", "apps")?;
+    let apps = normalize_apps(&reply)?;
+    cache_inventory(&reply);
     let inputs = input_inventory(storage);
     match inputs {
         Ok(inputs) => {

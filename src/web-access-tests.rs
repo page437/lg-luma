@@ -168,7 +168,7 @@ fn pairs_once_and_then_changes_settings() {
     let path = std::env::temp_dir().join(format!("luma-web-devices-{}.json", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let weather = crate::weather_service::Client::new(None).unwrap();
-    let prefs = std::path::Path::new("/media/internal/.com.ecklf.luma/preferences.json");
+    let prefs = std::path::Path::new("/media/internal/.io.github.page437.luma/preferences.json");
     let mut service = Service::new(path.clone(), Some(prefs), true, weather, None).unwrap();
     let settings = Settings::of(&crate::model::Preferences {
         web_access: true,
