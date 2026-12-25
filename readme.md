@@ -29,7 +29,7 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 - Eigene Kennung `io.github.page437.luma`, kann neben dem Original installiert sein
 - Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel
 
-*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It adds four tile sizes, six tile shapes, evenly sized logos and a cached app list for a quicker first screen. It can be set as the TV's default launcher with the Systemtools app.*
+*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It adds four tile sizes, six tile shapes, evenly sized logos and a cached app list for a quicker first screen. With the Systemtools app it can be set as the TV's default launcher for a very fast start: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
 
 ## Installation
 
@@ -39,7 +39,9 @@ Im Homebrew Channel „Add repository“ wählen und diese Adresse eintragen:
 https://raw.githubusercontent.com/page437/webos-apps/main/repo.json
 ```
 
-**Als Standard-Launcher:** Das lässt sich über die App [Systemtools](https://github.com/page437/webos-systemtools) einrichten. Nach einem Update dort einmal neu einrichten und vor dem Deinstallieren wieder auf das LG-Menü zurückstellen.
+**Als Standard-Launcher mit sehr schnellem Start:** Das wird über die App [Systemtools](https://github.com/page437/webos-systemtools) eingerichtet. Nach einem Kaltstart ist LUMA Apps Only dann nach rund 24 Sekunden im Bild, ohne LG-Menü oder HDMI-Eingang davor (gemessen auf webOS 6.5.3). Ohne diese Einrichtung startet der Fernseher wie gewohnt mit dem LG-Launcher, und LUMA Apps Only wird wie jede andere App geöffnet.
+
+Nach einem Update von LUMA Apps Only den Startbildschirm in Systemtools einmal neu einrichten und vor dem Deinstallieren wieder auf das LG-Menü zurückstellen.
 
 ## Original documentation
 
