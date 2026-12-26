@@ -422,6 +422,7 @@ fn pairs_once_and_then_changes_settings() {
         "whats-new/app-switcher.jpg",
         "whats-new/quick-settings.jpg",
         "whats-new/advanced-settings.jpg",
+        "whats-new/devices.jpg",
         "ui-icons/luma-mark.svg",
     ]
     .into_iter()
@@ -431,7 +432,7 @@ fn pairs_once_and_then_changes_settings() {
         assert_eq!(get(&route, "").0, 401);
         let (status, headers, bytes) = http_bytes(&get_request(&route, &cookie));
         assert_eq!(status, 200, "{route}");
-        let mime = if i == 5 {
+        let mime = if i == crate::whats_new::SLIDES.len() - 1 {
             "image/svg+xml"
         } else {
             "image/jpeg"
@@ -443,7 +444,7 @@ fn pairs_once_and_then_changes_settings() {
             "{route} must serve {path}"
         );
     }
-    assert_eq!(get("/api/whats-new/6", &cookie).0, 404);
+    assert_eq!(get("/api/whats-new/7", &cookie).0, 404);
     assert_eq!(get("/api/whats-new/9999", &cookie).0, 404);
     assert_eq!(get("/api/whats-new/../preferences.json", &cookie).0, 404);
 

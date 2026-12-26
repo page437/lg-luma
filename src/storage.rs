@@ -1,4 +1,4 @@
-use crate::model::Preferences;
+use crate::model::{Preferences, Skin, TileShape};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -169,8 +169,18 @@ pub fn load(path: &Path) -> Result<Preferences, String> {
             preferences.sanitize();
             Ok(preferences)
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Preferences::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(first_start()),
         Err(e) => Err(format!("Preferences could not be read: {e}")),
+    }
+}
+
+/// A new installation starts in the look of the TV. `Preferences::default()` keeps the Luma look:
+/// it also fills in what an older preferences file lacks, and an update must not change that.
+fn first_start() -> Preferences {
+    Preferences {
+        skin: Skin::Webos,
+        tile_shape: TileShape::Lg,
+        ..Preferences::default()
     }
 }
 
@@ -330,6 +340,25 @@ mod tests {
         let error = tv_path_in(candidates.clone(), &fixture.legacy(), foreign_user).unwrap_err();
         assert!(error.contains("not owned by the app user"));
         assert!(candidates.iter().all(|path| !path.exists()));
+    }
+
+    #[test]
+    fn only_a_new_installation_starts_in_the_lg_look() {
+        let fixture = Fixture::new();
+        let path = &fixture.candidates()[0];
+        let fresh = load(path).unwrap();
+        assert_eq!((fresh.skin, fresh.tile_shape), (Skin::Webos, TileShape::Lg));
+        save(path, &fresh).unwrap();
+        assert_eq!(load(path).unwrap(), fresh);
+        // A file from before the choice existed, and a deliberate choice.
+        for text in ["{}", r#"{"skin":"luma","tile_shape":"square"}"#] {
+            fs::write(path, text).unwrap();
+            let kept = load(path).unwrap();
+            assert_eq!(
+                (kept.skin, kept.tile_shape),
+                (Skin::Luma, TileShape::Square)
+            );
+        }
     }
 
     #[test]

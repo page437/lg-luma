@@ -3,17 +3,18 @@
 //! On about every second connection the controller sends a "Service Changed" indication. LG's
 //! Bluetooth stack then reads its services again and forgets to pass on the button reports, so
 //! the TV shows it as connected while nothing reacts. The re-read rewrites the stack's service
-//! cache after the input device was created: that identifies the broken case without a key
-//! press, and connecting again repairs it without pairing.
+//! cache, before or after the input device appears. A good connection leaves the cache alone,
+//! so a cache newer than the last disconnection identifies the broken case without a key press.
+//! Connecting again repairs it without pairing.
 use crate::{
     Result, accepted,
     system::{self, System},
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, File},
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc::{self, RecvTimeoutError},
@@ -89,10 +90,24 @@ fn cache(sys: &impl System, address: &str) -> PathBuf {
     sys.path(&Path::new(CACHE).join(name))
 }
 
-/// Some(true) once the stack read the services again. None without an input device.
-fn silent(sys: &impl System, address: &str) -> Option<bool> {
+/// Some(true) once the stack read the services again since the controller was last away. None
+/// without an input device. If nobody saw it leave, its input device is the best reference.
+fn silent(sys: &impl System, address: &str, away: Option<SystemTime>) -> Option<bool> {
     let created = created(sys, address)?;
-    Some(modified(&cache(sys, address)).is_some_and(|read| read >= created))
+    let away = away.map_or(created, whole_second);
+    if created < away {
+        // Left over from the connection before.
+        return None;
+    }
+    Some(modified(&cache(sys, address)).is_some_and(|read| read >= away))
+}
+
+/// The TV's file system stores no fractions.
+fn whole_second(time: SystemTime) -> SystemTime {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(time, |d| {
+            SystemTime::UNIX_EPOCH + Duration::from_secs(d.as_secs())
+        })
 }
 
 fn call(sys: &impl System, method: &str, address: &str) -> Result<()> {
@@ -102,11 +117,29 @@ fn call(sys: &impl System, method: &str, address: &str) -> Result<()> {
 }
 
 /// Returns the number of reconnects that were needed.
-fn repair(sys: &impl System, address: &str, wait: impl Fn(u64)) -> Result<usize> {
+fn repair(
+    sys: &impl System,
+    address: &str,
+    mut away: Option<SystemTime>,
+    wait: impl Fn(u64),
+) -> Result<usize> {
+    // The TV can report the connection some seconds before the input device exists.
+    for _ in 0..4 {
+        if silent(sys, address, away).is_some() {
+            break;
+        }
+        wait(2000);
+    }
     for tries in 0..=TRIES {
         // The re-read starts right away and takes about two seconds.
         wait(3500);
-        match silent(sys, address) {
+        let mut state = silent(sys, address, away);
+        if state == Some(false) {
+            // A late re-read would look like a good connection until now.
+            wait(3000);
+            state = silent(sys, address, away);
+        }
+        match state {
             Some(true) if tries < TRIES => {}
             Some(true) => return Err("The controller stays silent".into()),
             Some(false) => return Ok(tries),
@@ -118,6 +151,7 @@ fn repair(sys: &impl System, address: &str, wait: impl Fn(u64)) -> Result<usize>
             // Switched off again, or no longer an input device.
             None => return Err("The controller is gone".into()),
         }
+        away = Some(SystemTime::now());
         call(sys, "hid/disconnect", address)?;
         wait(1000);
         // A refused connection shows as a missing input device on the next round.
@@ -130,7 +164,7 @@ fn repair(sys: &impl System, address: &str, wait: impl Fn(u64)) -> Result<usize>
 struct Events(Child);
 
 impl Events {
-    fn open(method: &str, payload: &Value) -> Result<(Self, mpsc::Receiver<Value>)> {
+    fn open(method: &str, payload: &Value) -> Result<(Self, mpsc::Receiver<(SystemTime, Value)>)> {
         let mut child = Command::new("/usr/bin/luna-send")
             .arg("-i")
             .arg(format!("luna://{SERVICE}/{method}"))
@@ -145,7 +179,7 @@ impl Events {
         thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(|line| line.ok()) {
                 if let Ok(value) = serde_json::from_str(&line)
-                    && tx.send(value).is_err()
+                    && tx.send((SystemTime::now(), value)).is_err()
                 {
                     break;
                 }
@@ -168,6 +202,16 @@ fn replaced() -> bool {
         .is_ok_and(|path| path.to_string_lossy().ends_with(" (deleted)") || !path.exists())
 }
 
+fn report(result: Result<usize>) -> String {
+    let time = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    match result {
+        Ok(tries) => format!("{time} connected, {tries} repairs"),
+        Err(error) => format!("{time} {error}"),
+    }
+}
+
 /// Runs until Luma is updated or removed. A second instance ends at once.
 pub fn watch(sys: &impl System) -> Result<Value> {
     system::root(sys)?;
@@ -177,6 +221,7 @@ pub fn watch(sys: &impl System) -> Result<Value> {
         return done;
     }
     let mut before = None;
+    let mut away = HashMap::new();
     let mut list = crate::devices::List::default();
     let _ = list.publish(sys);
     loop {
@@ -184,30 +229,36 @@ pub fn watch(sys: &impl System) -> Result<Value> {
         {
             loop {
                 match changes.recv_timeout(Duration::from_secs(5)) {
-                    Ok(reply) => {
-                        // Skip to the latest state: a repair causes several changes itself.
-                        let reply = changes.try_iter().last().unwrap_or(reply);
-                        list.update(&reply);
+                    Ok(first) => {
+                        // Every state counts: a short absence may already be over again.
+                        let mut back = Vec::new();
+                        for (at, reply) in std::iter::once(first).chain(changes.try_iter()) {
+                            list.update(&reply);
+                            let Some(now) = controllers(&reply) else {
+                                continue;
+                            };
+                            for address in now.0.difference(&now.1) {
+                                away.insert(address.clone(), at);
+                            }
+                            back.extend(returned(before.as_ref(), &now));
+                            before = Some(now);
+                        }
                         let _ = list.publish(sys);
-                        let Some(now) = controllers(&reply) else {
-                            continue;
-                        };
-                        for address in returned(before.as_ref(), &now) {
-                            match repair(sys, &address, |ms| {
+                        back.sort();
+                        back.dedup();
+                        for address in back {
+                            let since = away.get(&address).copied();
+                            let result = repair(sys, &address, since, |ms| {
                                 thread::sleep(Duration::from_millis(ms));
-                            }) {
-                                Ok(0) => {}
-                                Ok(tries) => eprintln!("Gamepad: repaired after {tries}"),
-                                Err(error) => eprintln!("Gamepad: {error}"),
+                            });
+                            // Kept with the lock, to see on the TV what happened.
+                            let _ = writeln!(&lock, "{}", report(result));
+                            // Changes during a repair are its own, up to the state it left.
+                            for (_, reply) in changes.try_iter() {
+                                list.update(&reply);
+                                before = controllers(&reply).or(before);
                             }
                         }
-                        // Changes during a repair are its own, up to the state it left behind.
-                        let mut last = now;
-                        for reply in changes.try_iter() {
-                            list.update(&reply);
-                            last = controllers(&reply).unwrap_or(last);
-                        }
-                        before = Some(last);
                     }
                     // Quiet for a moment: nothing is connecting that a read could disturb.
                     Err(RecvTimeoutError::Timeout) => {
@@ -319,14 +370,14 @@ mod tests {
             ("never", true, vec![true; TRIES], None),
         ] {
             let host = host(name, first, &rereads);
-            assert_eq!(repair(&host, PAD, |_| {}).ok(), expected, "{name}");
+            assert_eq!(repair(&host, PAD, None, |_| {}).ok(), expected, "{name}");
             assert_eq!(host.calls.borrow().len(), rereads.len() * 2);
             fs::remove_dir_all(&host.root).unwrap();
         }
         // A connection that fails is asked for again instead of leaving it disconnected.
         let host = host("refused", true, &[]);
         *host.rereads.borrow_mut() = vec![None, None, Some(false)];
-        assert_eq!(repair(&host, PAD, |_| {}).ok(), Some(3));
+        assert_eq!(repair(&host, PAD, None, |_| {}).ok(), Some(3));
         let calls = host.calls.borrow().join("\n");
         assert_eq!(calls.matches("hid/disconnect").count(), 1);
         assert_eq!(calls.matches("hid/connect").count(), 3);
@@ -334,10 +385,53 @@ mod tests {
     }
 
     #[test]
+    fn a_late_input_device_and_a_late_read_are_waited_for() {
+        let host = host("late", false, &[false]);
+        let device = host.root.join("sys/class/hidraw/hidraw0");
+        fs::remove_dir_all(&device).unwrap();
+        let waits = std::cell::Cell::new(0);
+        let away = SystemTime::now() - Duration::from_secs(9);
+        let result = repair(&host, PAD, Some(away), |_| {
+            waits.set(waits.get() + 1);
+            match waits.get() {
+                2 => host.connect(false),
+                // The first check found a good connection, then the read came.
+                4 => host.connect(true),
+                _ => {}
+            }
+        });
+        assert_eq!(result.ok(), Some(1));
+        fs::remove_dir_all(&host.root).unwrap();
+    }
+
+    #[test]
+    fn services_read_before_the_input_device_appears_are_noticed_too() {
+        let touch = |path: PathBuf, time| {
+            let file = File::options().write(true).open(path).unwrap();
+            file.set_modified(time).unwrap();
+        };
+        let created = whole_second(SystemTime::now());
+        let before = |s| created - Duration::from_secs(s);
+        // Switched off, services read four seconds after that, input device six seconds later.
+        let host = host("early", false, &[false]);
+        touch(System::path(&host, Path::new("/dev/hidraw0")), created);
+        touch(cache(&host, PAD), before(6));
+        assert_eq!(silent(&host, PAD, None), Some(false), "not visible alone");
+        assert_eq!(silent(&host, PAD, Some(before(10))), Some(true));
+        // The cache keeps whole seconds only.
+        let same = before(6) + Duration::from_millis(700);
+        assert_eq!(silent(&host, PAD, Some(same)), Some(true));
+        assert_eq!(silent(&host, PAD, Some(before(5))), Some(false));
+        let later = created + Duration::from_secs(1);
+        assert_eq!(silent(&host, PAD, Some(later)), None, "an old device");
+        fs::remove_dir_all(&host.root).unwrap();
+    }
+
+    #[test]
     fn a_controller_that_was_switched_off_is_left_alone() {
         let gone = host("gone", true, &[]);
         fs::remove_dir_all(gone.root.join("sys")).unwrap();
-        assert!(repair(&gone, PAD, |_| {}).is_err());
+        assert!(repair(&gone, PAD, None, |_| {}).is_err());
         assert!(gone.calls.borrow().is_empty());
         fs::remove_dir_all(&gone.root).unwrap();
     }

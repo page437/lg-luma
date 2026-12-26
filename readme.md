@@ -32,14 +32,14 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 **Kacheln** (Einstellungen → Allgemein → App-Übersicht)
 
 - **Vier Größen:** groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite
-- **Sieben Formen:** quadratisch, abgerundet, rund, oval, rechteckig, Hochformat und **LG** mit den Maßen des LG-Startmenüs
+- **Sieben Formen:** quadratisch, abgerundet, rund, oval, rechteckig, Hochformat und **LG** mit den Maßen des LG-Startmenüs (Standard bei neuer Installation)
 - **Kachelrand:** feine Linie oder Leuchtrand in fünf Stärken, damit dunkle Kacheln auf dunklem Hintergrund erkennbar bleiben. Standard ist „Aus“
 - **Gleichmäßig große Logos:** Leere Ränder in den Icons werden abgeschnitten, auch bei später installierten Apps
 
 **Design** (Einstellungen → Allgemein → Design)
 
-- **Luma:** dunkle Glasflächen (Standard)
-- **LG webOS:** Farben, Schrift und Symbole wie in den Einstellungen des Fernsehers (webOS 6). Schrift und Symbole werden vom Fernseher gelesen und liegen der App nicht bei. „Hoher Kontrast“ und „Menütransparenz“ werden vom Fernseher übernommen
+- **Luma:** dunkle Glasflächen
+- **LG webOS (Standard bei neuer Installation):** Farben, Schrift und Symbole wie in den Einstellungen des Fernsehers (webOS 6). Schrift und Symbole werden vom Fernseher gelesen und liegen der App nicht bei. „Hoher Kontrast“ und „Menütransparenz“ werden vom Fernseher übernommen
 
 **App-Umschalter und Schnelleinstellungen auf einer Taste**
 
@@ -55,7 +55,7 @@ Ein Druck auf die **TV-Taste** zeigt links das Menü und rechts unten die zuletz
 
 - Das Menü enthält Eingänge, Helligkeit, Bild- und Tonmodus, Ausschalt-Timer, Bluetooth und „Bildschirm aus“
 - **Bluetooth:** Geräte suchen, koppeln, verbinden, trennen und entfernen, ohne das LG-Menü zu öffnen
-- **Stadia-Controller:** Ist er nach dem Einschalten „verbunden“, aber stumm, verbindet Luma ihn von selbst neu. Das dauert einige Sekunden
+- **Stadia-Controller:** Ist er nach dem Einschalten „verbunden“, aber stumm, verbindet Luma ihn von selbst neu. Das dauert meist unter einer halben Minute
 
 **Sonst**
 
@@ -261,7 +261,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_1.6.2_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_1.6.4_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -604,7 +604,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_1.6.2_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_1.6.4_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The
