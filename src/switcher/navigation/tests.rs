@@ -607,8 +607,13 @@ fn the_menu_beside_the_apps_opens_with_left_and_returns_with_right_or_back() {
     assert!(d.picker.is_none(), "holding Left stops there");
     for (enter, leave) in [(Keycode::Left, Some(Keycode::Right)), (Keycode::Down, None)] {
         d.key(enter, false);
-        assert_eq!(d.menu.focus, Focus::Inputs);
-        assert!(matches!(d.activate(), Some(Action::Input(_))));
+        if enter == Keycode::Left {
+            assert_eq!(d.menu.focus, Focus::ScreenOff);
+            assert!(d.activate().is_none());
+        } else {
+            assert_eq!(d.menu.focus, Focus::Inputs);
+            assert!(matches!(d.activate(), Some(Action::Input(_))));
+        }
         d.key(Keycode::Left, false);
         assert!(d.picker.is_some(), "nothing is to the left of the menu");
         match leave {
@@ -623,7 +628,7 @@ fn the_menu_beside_the_apps_opens_with_left_and_returns_with_right_or_back() {
     }
     // Back leaves the advanced panel for the apps too, from a category or a setting in it.
     for inside in [false, true] {
-        d.key(Keycode::Left, false);
+        d.key(Keycode::Down, false);
         d.key(Keycode::Up, false);
         d.key(Keycode::Return, false);
         assert_eq!(d.menu.section(), Some(Section::Picture));
@@ -660,6 +665,13 @@ fn the_menu_beside_the_apps_works_without_apps_or_inputs_and_late_replies_keep_t
     assert!(d.picker.is_none());
     d.set_inputs(Ok(vec![]));
     d.key(Keycode::Left, false);
+    assert_eq!(d.menu.focus, Focus::ScreenOff);
+    // Right goes back to the apps and leaves the brightness alone.
+    let brightness = d.menu.index(Brightness);
+    d.key(Keycode::Right, false);
+    assert_eq!(d.menu.focus, Focus::Apps);
+    assert_eq!(d.menu.index(Brightness), brightness);
+    d.key(Keycode::Down, false);
     assert_eq!(d.menu.focus, Focus::Value(Brightness));
     assert!(d.back());
     // A second press of a quick settings key enters the visible menu.
@@ -732,7 +744,7 @@ fn another_up_at_the_top_of_the_advanced_panel_closes_it_again() {
     d.show_beside();
     d.set_inputs(Ok(demo_inventory().inputs));
     d.set_history(Ok(apps()));
-    d.key(Keycode::Left, false);
+    d.key(Keycode::Down, false);
     d.key(Keycode::Up, false);
     d.key(Keycode::Down, false);
     assert_eq!(d.menu.section(), Some(Section::Picture));

@@ -63,7 +63,7 @@ Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Me
 | OK | App öffnen | auswählen |
 | Hoch | App beenden und aus der Liste nehmen | eine Zeile hoch, in „Erweitert“ ganz oben: wieder zuklappen |
 | Runter | ins Menü | eine Zeile runter, ganz unten: „Erweitert“ aufklappen |
-| Links | vorige App, bei der ersten: ins Menü | Wert ändern oder einen Schritt zurück |
+| Links | vorige App, bei der ersten: ins Menü auf „Bildschirm aus“, von dort mit Rechts zurück | Wert ändern oder einen Schritt zurück |
 | Zurück | alles schließen | wieder zu den Apps |
 
 - Das Menü enthält Eingänge, Helligkeit, Bild- und Tonmodus, Ausschalt-Timer, Bluetooth und „Bildschirm aus“
@@ -275,7 +275,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_3.28.0-p437.170_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_3.28.0-p437.171_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -618,7 +618,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_3.28.0-p437.170_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_3.28.0-p437.171_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

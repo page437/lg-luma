@@ -516,6 +516,9 @@ impl<'a> Dock<'a> {
                     && self.resting.is_some()
                 {
                     self.enter();
+                    // Left and Right change the slider at the top. From this row Right
+                    // always leads straight back to the apps.
+                    self.menu.focus = Focus::ScreenOff;
                     return None;
                 }
                 self.repeat_arrow = Some(key);
