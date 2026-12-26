@@ -98,10 +98,10 @@ export function normalizeAndVerifyPackage(bytes, manifest) {
       (file) =>
         file.type !== '5' &&
         /\/assets\/(?:wallpapers|thumbnails)\//.test(file.name) &&
-        !/^midnight(?:-plain)?\.(?:jpg|glass\.png)$/.test(file.name.split('/').at(-1)),
+        !/^(?:midnight|mist)(?:-plain)?\.(?:jpg|glass\.png)$/.test(file.name.split('/').at(-1)),
     )
   )
-    throw new Error('The IPK must only bundle Midnight wallpaper assets.');
+    throw new Error('The IPK must only bundle the built-in wallpapers.');
   const vectorManifest = owned.find((file) => file.name.endsWith('/assets/vector-artwork.json'));
   const vectorAssets = vectorManifest && JSON.parse(vectorManifest.data.toString());
   if (
@@ -139,11 +139,13 @@ export function normalizeAndVerifyPackage(bytes, manifest) {
     'licenses/zstd.txt',
     'assets/font-he-400.ttf',
     'assets/font-he-500.ttf',
-    'assets/wallpapers/midnight.jpg',
-    'assets/wallpapers/midnight-plain.jpg',
-    'assets/wallpapers/midnight.glass.png',
-    'assets/wallpapers/midnight-plain.glass.png',
-    'assets/thumbnails/midnight.jpg',
+    ...['midnight', 'mist'].flatMap((name) => [
+      `assets/wallpapers/${name}.jpg`,
+      `assets/wallpapers/${name}-plain.jpg`,
+      `assets/wallpapers/${name}.glass.png`,
+      `assets/wallpapers/${name}-plain.glass.png`,
+      `assets/thumbnails/${name}.jpg`,
+    ]),
     ...vectorAssets.assets.map((name) => {
       if (typeof name !== 'string' || !/^(logos|ui-icons)\/[a-z0-9-]+\.lvec$/.test(name))
         throw new Error('Invalid packaged vector asset path.');

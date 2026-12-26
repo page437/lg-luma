@@ -41,6 +41,32 @@ fn set(tv: &impl Services, settings: Value) -> Result<()> {
     .map(|_| ())
 }
 
+/// The TV lists an app as recent once it is left, so the newest entry other than the app
+/// in front is the one before it. Doing this twice returns to where it started.
+fn previous_app(tv: &impl Services) -> Result<()> {
+    let front = tv.luna(
+        "com.webos.applicationManager/getForegroundAppInfo",
+        json!({}),
+    )?;
+    let recent = tv.luna("com.webos.service.recent/listRecents", json!({}))?;
+    let launcher = |id: &str| id.starts_with("com.webos.app.home") && id != "com.webos.app.homeconnect"
+        || id == "io.github.page437.luma";
+    let previous = recent["recentsAppList"]
+        .as_array()
+        .ok_or(Error::InvalidResponse)?
+        .iter()
+        .filter_map(|app| app["appId"].as_str())
+        .find(|id| !launcher(id) && front["appId"] != **id);
+    let Some(id) = previous else {
+        return Ok(());
+    };
+    tv.luna(
+        "com.webos.service.applicationmanager/launch",
+        json!({"id":id,"params":{},"reason":"recent"}),
+    )
+    .map(|_| ())
+}
+
 /// Only validated catalog actions reach this dispatcher. Optional fields use
 /// legacy runtime defaults when absent, not the editor defaults for new actions.
 pub fn execute(tv: &impl Services, action: &Action) -> Result<()> {
@@ -62,6 +88,8 @@ pub fn execute(tv: &impl Services, action: &Action) -> Result<()> {
         "play_media"=>crate::display::play_media(tv,v),
         "show_display_info"=>crate::display::show_display_info(tv),
         "luna_call"=>crate::call_luna(tv,v),
+        // Luma (page437): straight to the app used before, without opening Luma.
+        "launch_app" if v["params"]["lumaPreviousApp"]==true=>previous_app(tv),
         "launch_app"=>{
             let mut payload=json!({"id":v["app_id"]});
             if v["params"].as_object().is_some_and(|p|!p.is_empty()){payload["params"]=v["params"].clone();}

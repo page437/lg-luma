@@ -760,3 +760,33 @@ fn another_up_at_the_top_of_the_advanced_panel_closes_it_again() {
     d.key(Keycode::Up, false);
     assert!(d.menu.panel.is_some() && d.root.is_some());
 }
+
+#[test]
+fn beside_the_menu_the_row_ends_at_the_margin_without_a_cut_card() {
+    let prefs = Preferences::default();
+    for style in Style::ALL {
+        for count in 1..=12 {
+            let mut d = Dock::new(&prefs);
+            d.style = style;
+            d.reveal = 1.;
+            d.show_beside();
+            d.set_inputs(Ok(demo_inventory().inputs));
+            let list = apps().into_iter().cycle().take(count).collect::<Vec<_>>();
+            d.set_history(Ok(list));
+            for index in 0..count {
+                d.focus_recent(index, true);
+                d.animate(1.);
+                // As far from the right edge as the menu is from the left one.
+                assert!(
+                    (d.row_end() - 1860.).abs() < 0.01,
+                    "{style:?} {index} of {count}: {}",
+                    d.row_end()
+                );
+                assert!(
+                    d.cards_are_whole(),
+                    "{style:?}: cut off, {index} of {count}"
+                );
+            }
+        }
+    }
+}

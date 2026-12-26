@@ -101,6 +101,23 @@ impl Style {
         }
     }
 
+    /// Whole cards that fit beside the menu, whichever of them has the focus.
+    fn window(self) -> f32 {
+        match self {
+            Self::TvOs => 3.,
+            _ => 4.,
+        }
+    }
+
+    /// Beside the menu the row ends exactly at `right`: with the focus ring of the last
+    /// card, or with the edge of the last whole card behind the focused one.
+    pub(super) fn anchor_right(self, right: f32, position: f32, last: f32) -> f32 {
+        let span = self.window() - 1.;
+        let first = (position - 1.).clamp(0., (last - span).max(0.));
+        let behind = (first + span.min(last) - position).max(0.);
+        right - self.extent(behind) - RING * (1. - behind.min(1.))
+    }
+
     pub(super) fn card(self, index: usize, offset: f32, anchor: f32, mid: f32) -> Cover {
         let depth = offset.abs();
         let side = offset.signum();

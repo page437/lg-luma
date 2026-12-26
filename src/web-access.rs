@@ -2083,6 +2083,7 @@ fn valid_system_action(action: &str, shortcut_visible: bool) -> bool {
         .strip_prefix("switcher_")
         .or_else(|| action.strip_prefix("quick_"))
         .or_else(|| action.strip_prefix("advanced_"))
+        .or_else(|| action.strip_prefix("previousapp_"))
     {
         return shortcut_visible && luma_tv_helper::shortcut_setting::switcher::valid(value);
     }
@@ -2105,6 +2106,7 @@ fn shortcut_actions_accept_only_status_and_picker_options() {
     assert!(valid_system_action("switcher_back_long", true));
     assert!(valid_system_action("quick_settings_short", true));
     assert!(valid_system_action("advanced_settings_long", true));
+    assert!(valid_system_action("previousapp_back_double", true));
     assert!(!valid_system_action("advanced_settings_long", false));
     assert!(!valid_system_action("advanced_back_short", true));
     assert!(valid_system_action("quick_code_241_short", true));

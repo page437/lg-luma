@@ -3,7 +3,7 @@ use crate::weather::{Location, Unit};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
-pub const BACKGROUNDS: [(&str, &str); 1] = [("midnight", "Midnight")];
+pub const BACKGROUNDS: [(&str, &str); 2] = [("midnight", "Midnight"), ("mist", "Mist")];
 pub const DEFAULT_BACKGROUND: &str = "midnight";
 
 // Generic fallbacks use delimited words, so "game" does not match "endgame".

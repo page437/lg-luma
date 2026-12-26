@@ -5187,8 +5187,17 @@ fn remote_category_starts_with_setup_and_only_shows_a_plain_shortcut_when_runnin
         state.back();
         assert_eq!(state.focus, Target::Setting(crate::state::ADVANCED_ROW));
         state.navigate(Direction::Down);
+        assert_eq!(state.focus, Target::Setting(crate::state::PREVIOUS_ROW));
+        state.activate();
+        assert_eq!(state.subpage, Some(crate::state::Subpage::PreviousShortcut));
+        state.back();
+        assert_eq!(state.focus, Target::Setting(crate::state::PREVIOUS_ROW));
+        state.navigate(Direction::Down);
+        state.navigate(Direction::Up);
+        state.navigate(Direction::Down);
     }
     assert_eq!(state.focus, Target::Choice(1));
+    state.navigate(Direction::Up);
     state.navigate(Direction::Up);
     state.navigate(Direction::Up);
     state.navigate(Direction::Up);
@@ -5231,11 +5240,15 @@ fn web_remote_browses_the_remote_overview_and_backs_out_with_or_without_full_con
         press(&mut s, "down");
         assert_eq!(s.focus, Target::Setting(crate::state::ADVANCED_ROW));
         press(&mut s, "down");
+        assert_eq!(s.focus, Target::Setting(crate::state::PREVIOUS_ROW));
+        press(&mut s, "down");
         assert_eq!(s.focus, Target::Choice(1));
         for key in ["ok", "right"] {
             press(&mut s, key);
             assert!(s.buttons.take(false).is_none());
         }
+        press(&mut s, "up");
+        assert_eq!(s.focus, Target::Setting(crate::state::PREVIOUS_ROW));
         press(&mut s, "up");
         assert_eq!(s.focus, Target::Setting(crate::state::ADVANCED_ROW));
         press(&mut s, "up");
@@ -5348,7 +5361,7 @@ fn setup_opens_the_same_button_from_either_receiver_without_a_settings_write() {
             let menu = s.web_buttons.snapshot(s.preferences.language, &s.inventory);
             assert!(
                 s.web_buttons
-                    .command(&format!("buttons_{}_pick_2", menu["revision"]))
+                    .command(&format!("buttons_{}_pick_3", menu["revision"]))
             );
             let job = s.buttons.take(false).unwrap();
             assert!(matches!(job.request, Request::Discover { target: false }));
@@ -5385,7 +5398,13 @@ fn setup_opens_the_same_button_from_either_receiver_without_a_settings_write() {
             }
             assert!(s.buttons.take(false).is_none());
             let other = s.web_buttons.snapshot(s.preferences.language, &s.inventory);
-            assert_eq!(other["rows"][1]["title"], "View recent log");
+            assert!(
+                other["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["title"] == "View recent log")
+            );
             assert!(!menu.to_string().contains("BLUETOOTH"));
             assert!(!menu.to_string().contains(" · IR"));
             assert!(!other.to_string().contains("IR remote input"));
@@ -5419,10 +5438,13 @@ fn switcher_binding_round_trips_between_remote_editors() {
     complete(&mut s, &mut preview, false);
     assert_eq!(s.activate(), vec![Effect::ButtonMapper(false)]);
     complete(&mut s, &mut preview, false);
-    assert_eq!(s.switcher_shortcut, "tv_short");
+    assert_eq!(s.switcher_shortcut, "exit_short");
     assert!(s.buttons.awaiting_preview_button());
     complete(&mut s, &mut preview, false); // Back skips first-run discovery.
     assert_eq!(s.focus, Target::Choice(1));
+    s.navigate(Direction::Up);
+    assert_eq!(s.previous_shortcut, "back_double");
+    assert_eq!(s.focus, Target::Setting(crate::state::PREVIOUS_ROW));
     s.navigate(Direction::Up);
     assert_eq!(s.advanced_shortcut, "off");
     s.activate();
@@ -5462,19 +5484,19 @@ fn switcher_binding_round_trips_between_remote_editors() {
             .map(Target::Choice)
             .unwrap()
     };
-    assert_eq!(s.focus, choice("tv_short"));
-    s.focus = choice("back_double");
+    assert_eq!(s.focus, choice("exit_short"));
+    s.focus = choice("back_long");
     assert_eq!(s.activate(), vec![Effect::ButtonMapper(false)]);
     assert_eq!(s.subpage, Some(crate::state::Subpage::SwitcherShortcut));
     complete(&mut s, &mut preview, false);
-    assert_eq!(s.switcher_shortcut, "back_double");
+    assert_eq!(s.switcher_shortcut, "back_long");
     assert!(s.remote_page());
     assert_eq!(s.focus, Target::Setting(crate::state::SWITCHER_ROW));
     s.activate();
     s.web_action("buttons_open");
     complete(&mut s, &mut preview, true);
     assert_eq!(
-        s.web_action("quick_back_double"),
+        s.web_action("quick_back_long"),
         vec![Effect::ButtonMapper(true)]
     );
     complete(&mut s, &mut preview, true);
@@ -5493,7 +5515,7 @@ fn switcher_binding_round_trips_between_remote_editors() {
     complete(&mut s, &mut preview, true);
     assert_eq!(s.advanced_shortcut, "off");
     assert_eq!(s.quick_shortcut, "settings_short");
-    assert_eq!(s.switcher_shortcut, "back_double");
+    assert_eq!(s.switcher_shortcut, "back_long");
     assert_eq!(s.web_action("quick_off"), vec![Effect::ButtonMapper(true)]);
     complete(&mut s, &mut preview, true);
     assert_eq!(s.quick_shortcut, "off");
@@ -5539,7 +5561,7 @@ fn shortcut_picker_ignores_failed_saves_and_replies_from_a_previous_visit() {
 }
 
 fn select_mapper_action(s: &mut State) {
-    for row in crate::state::REMOTE_SHORTCUT_ROW..=crate::state::ADVANCED_ROW {
+    for row in crate::state::REMOTE_SHORTCUT_ROW..=crate::state::PREVIOUS_ROW {
         if s.focus == Target::Setting(row) {
             s.navigate(Direction::Down);
         }

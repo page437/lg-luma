@@ -346,6 +346,8 @@ pub struct SystemStatus {
     pub quick_notice: String,
     pub advanced: String,
     pub advanced_notice: String,
+    pub previousapp: String,
+    pub previousapp_notice: String,
     pub button_mapper: serde_json::Value,
 }
 
@@ -378,6 +380,7 @@ pub fn switcher_options(language: crate::i18n::Language) -> Vec<(String, String)
         ("settings", "settings"),
         ("code_241", "inputs"),
         ("tv", "TV"),
+        ("exit", "EXIT"),
     ]
     .into_iter()
     .chain(SHORTCUT_OPTIONS[1..].iter().copied())
@@ -634,6 +637,7 @@ const LABELS: &[(&str, &str)] = &[
     ("remoteSwitcher", "remoteSwitcher"),
     ("remoteQuick", "remoteQuick"),
     ("remoteAdvanced", "remoteAdvanced"),
+    ("remotePrevious", "remotePrevious"),
     ("advancedSettings", "whatsNewAdvanced"),
     ("quickSettings", "whatsNewQuick"),
     ("pleaseWait", "pleaseWait"),

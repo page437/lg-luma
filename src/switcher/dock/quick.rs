@@ -32,6 +32,9 @@ const CONTROLS: Rect = Rect::new(
     CONTROL_HEIGHT,
 );
 
+/// The distance of the menu from the left screen edge.
+pub(super) const LEFT: f32 = advanced::FRAME.x;
+
 /// The physical right edge of the expanded panel; recent apps can stand beside it.
 pub(super) const WIDE_RIGHT: f32 = advanced::FRAME.x + advanced::FRAME.w;
 

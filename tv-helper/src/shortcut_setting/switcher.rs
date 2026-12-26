@@ -2,12 +2,23 @@
 use serde_json::{Value, json};
 
 /// Only for a fresh setup; a saved shortcut always stays.
-pub const DEFAULT: &str = "tv_short";
+pub const DEFAULT: &str = "exit_short";
+/// Twice Back changes between the last two apps, also only for a fresh setup.
+pub const DEFAULT_PREVIOUS: &str = "back_double";
+
+/// The shortcuts of a fresh setup. `None` if one of them is already taken.
+pub fn defaults(config: &Value) -> Option<Value> {
+    let next = Destination::Switcher.change(config, DEFAULT)?;
+    Destination::Previous.change(&next, DEFAULT_PREVIOUS)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
     Switcher,
     Quick,
     Advanced,
+    /// Straight to the app used before this one; Luma itself does not open.
+    Previous,
 }
 
 impl Destination {
@@ -16,6 +27,7 @@ impl Destination {
             Self::Switcher => "switcher",
             Self::Quick => "quick",
             Self::Advanced => "advanced",
+            Self::Previous => "previousapp",
         }
     }
 
@@ -27,7 +39,7 @@ impl Destination {
         edits.next().is_none().then_some(destination)
     }
 
-    pub const ALL: [Self; 3] = [Self::Switcher, Self::Quick, Self::Advanced];
+    pub const ALL: [Self; 4] = [Self::Switcher, Self::Quick, Self::Advanced, Self::Previous];
 }
 pub const GESTURES: &[(&str, &str)] = &[
     ("long", "mapperLong"),
@@ -39,7 +51,7 @@ pub fn valid(value: &str) -> bool {
     value == "off"
         || value.rsplit_once('_').is_some_and(|(button, gesture)| {
             (super::button(button)
-                || matches!(button, "settings" | "code_241" | "tv")
+                || matches!(button, "settings" | "code_241" | "tv" | "exit")
                 || (button == "back" && gesture != "short"))
                 && GESTURES.iter().any(|&(g, _)| g == gesture)
         })
@@ -51,6 +63,7 @@ impl Destination {
             Self::Switcher => ("Luma (app switcher)", "lumaSwitcher"),
             Self::Quick => ("Luma (quick settings)", "lumaQuickSettings"),
             Self::Advanced => ("Luma (advanced settings)", "lumaAdvancedSettings"),
+            Self::Previous => ("Luma (previous app)", "lumaPreviousApp"),
         };
         json!({"function":"launch_app","inputs":{"app_id":crate::APP,"app_title":title,"params":{(param):true}}})
     }
@@ -154,7 +167,12 @@ fn switcher_preserves_siblings_and_refuses_occupied_gestures() {
     assert_eq!(Destination::Switcher.current(&first), "back_long");
     let fresh = Destination::Switcher.change(&json!({}), DEFAULT).unwrap();
     assert_eq!(Destination::Switcher.current(&fresh), DEFAULT);
-    assert!(fresh["tv"]["short"].is_object());
+    assert!(fresh["exit"]["short"].is_object());
+    let both = defaults(&json!({})).unwrap();
+    assert_eq!(Destination::Switcher.current(&both), DEFAULT);
+    assert_eq!(Destination::Previous.current(&both), DEFAULT_PREVIOUS);
+    // A single Back stays the TV's own.
+    assert!(both["back"].get("short").is_none());
     assert_eq!(
         first["back"]["long"]["inputs"]["params"],
         json!({"lumaSwitcher":true})

@@ -10,9 +10,26 @@ fn custom(index: u32) -> Wallpaper {
     }
 }
 
+/// As if the second bundled wallpaper had been deleted, so positions and turns are easy to follow.
+fn ready_with_midnight_only() -> State {
+    let mut state = ready();
+    state.preferences.deleted_backgrounds = vec!["mist".into()];
+    state
+}
+
 #[test]
-fn midnight_is_the_only_bundled_wallpaper_and_removed_selections_migrate() {
-    assert_eq!(BACKGROUNDS, [("midnight", "Midnight")]);
+fn rotation_includes_both_bundled_wallpapers() {
+    let mut state = ready();
+    assert_eq!(state.background_count(), 2);
+    assert!(state.cycle_wallpaper(100));
+    assert_eq!(state.preferences.background, "mist");
+    assert!(state.cycle_wallpaper(200));
+    assert_eq!(state.preferences.background, "midnight");
+}
+
+#[test]
+fn only_midnight_and_mist_are_bundled_and_removed_selections_migrate() {
+    assert_eq!(BACKGROUNDS, [("midnight", "Midnight"), ("mist", "Mist")]);
     assert_eq!(Preferences::default().background, "midnight");
     for removed in [
         "dunes",
@@ -46,7 +63,7 @@ fn midnight_is_the_only_bundled_wallpaper_and_removed_selections_migrate() {
 
 #[test]
 fn midnight_only_rotation_waits_for_uploaded_backgrounds() {
-    let mut state = ready();
+    let mut state = ready_with_midnight_only();
     assert_eq!(state.background_count(), 1);
     state.preferences.wallpaper_cycle = true;
     assert!(!state.cycle_wallpaper(100));
@@ -200,7 +217,7 @@ fn rotation_picker_restores_focus_and_keeps_toolbar_controls_fixed() {
 
 #[test]
 fn gradient_toggle_is_saved_stable_and_switches_bundled_and_uploaded_images() {
-    let mut state = ready();
+    let mut state = ready_with_midnight_only();
     state.open(2);
     state.section = 1;
     state.focus = Target::WallpaperGradient;
@@ -275,7 +292,7 @@ fn gradient_toggle_is_saved_stable_and_switches_bundled_and_uploaded_images() {
 
 #[test]
 fn cycling_uses_all_uploaded_ids_but_not_deleted_or_pending_deletion_entries() {
-    let mut state = ready();
+    let mut state = ready_with_midnight_only();
     state.preferences.reduced_motion = true;
     let first = custom(1);
     let second = custom(2);
@@ -361,6 +378,7 @@ fn former_exclusions_are_ignored_and_only_the_on_off_state_is_saved() {
     .unwrap();
     let mut state = State::new(preferences);
     state.preferences.sanitize();
+    state.preferences.deleted_backgrounds = vec!["mist".into()];
     state.set_wallpapers(vec![custom(1)]);
     assert!(state.preferences.wallpaper_cycle);
     assert!(state.cycle_wallpaper(100));
@@ -631,7 +649,7 @@ fn remote_background_focus_stays_below_the_fixed_upload_action() {
 
 #[test]
 fn custom_gallery_navigation_reveals_whole_cards_in_incomplete_rows() {
-    let mut state = ready();
+    let mut state = ready_with_midnight_only();
     state.open(2);
     state.section = 1;
     state.set_wallpapers((1..=10).map(custom).collect());
@@ -880,7 +898,7 @@ fn uploaded_deletion_is_single_flight_handles_failures_and_keeps_unrelated_focus
 
 #[test]
 fn uploaded_thumbnail_and_popup_follow_the_selected_id_when_the_gallery_changes() {
-    let mut state = ready();
+    let mut state = ready_with_midnight_only();
     state.open(2);
     state.section = 1;
     let lake = custom(1);

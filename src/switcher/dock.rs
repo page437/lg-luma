@@ -28,6 +28,8 @@ const RING: f32 = 4.;
 const MID: f32 = 1080. - 50. - RING - FRONT_HALF_HEIGHT;
 // Reserve equal space on both sides so the clock never shifts the row off center.
 const STRIP_MARGIN: f32 = 58.;
+// The menu on the left starts as far from the screen edge.
+const BESIDE_MARGIN: f32 = quick::LEFT;
 const CLOCK_MARGIN: f32 = 310.;
 const CLOCK_INSET: f32 = 74.;
 // Leave room for the 22px shadow without forcing a five-card row to scroll.
@@ -73,6 +75,12 @@ impl Cover {
         let (left, right) = (project(r.x), project(r.x + r.w));
         let visible = right.min(strip.x + strip.w) - left.max(strip.x);
         smoothstep(visible / (right - left), 0., 1.)
+    }
+
+    /// Beside the menu only whole cards show: one cut off at the margin looks as if it
+    /// hung off the screen. While the row scrolls, a card fades with its last few pixels.
+    fn whole_opacity(&self, strip: Rect) -> f32 {
+        smoothstep(self.opacity(strip), 0.99, 1.)
     }
 
     fn tuck(&mut self, t: f32) {
@@ -175,7 +183,9 @@ fn key_hints(
         .sum::<f32>()
         + 34. * (labels.len() - 1) as f32;
     // A long translation must not leave the screen.
-    let mut x = (center - total / 2.).min(1890. - total).max(30.);
+    let mut x = (center - total / 2.)
+        .min(1920. - BESIDE_MARGIN - total)
+        .max(30.);
     for (caps, label, width) in labels {
         for cap in caps {
             let w = if *cap == "OK" { 52. } else { CAP };
@@ -236,7 +246,7 @@ impl Dock<'_> {
         if self.beside {
             // Always clear of the menu, also once it expands to its advanced panel.
             let left = quick::WIDE_RIGHT + 30.;
-            return Rect::new(left, 0., 1920. - STRIP_MARGIN - left, 1080.);
+            return Rect::new(left, 0., 1920. - BESIDE_MARGIN - left, 1080.);
         }
         let margin = if self.clock() {
             CLOCK_MARGIN
@@ -246,14 +256,31 @@ impl Dock<'_> {
         Rect::new(margin, 0., 1920. - 2. * margin, 1080.)
     }
 
+    fn anchor(&self, position: f32, last: f32) -> f32 {
+        let strip = self.strip();
+        if self.beside {
+            self.style
+                .anchor_right(strip.x + strip.w, position, last.max(0.))
+        } else {
+            self.style.anchor(strip, position, last)
+        }
+    }
+
+    fn card_opacity(&self, card: &Cover) -> f32 {
+        if self.beside {
+            card.whole_opacity(self.strip())
+        } else {
+            card.opacity(self.strip())
+        }
+    }
+
     fn covers(&self) -> Vec<Cover> {
         let row = &self.recents;
-        let strip = self.strip();
         let count = self.apps.len();
         let style = self.style;
         let shift = self.dismissal.map_or(0., close_gap);
         let last = count.saturating_sub(1) as f32;
-        let anchor = style.anchor(strip, row.position, last - shift);
+        let anchor = self.anchor(row.position, last - shift);
         let mid = self.shelf_mid();
         // Even the tightest pitch is over 110px. Bound work by the viewport, not
         // history length, including a spare slot for the closing animation.
@@ -262,7 +289,7 @@ impl Dock<'_> {
         for index in center.saturating_sub(16)..(center + 16).min(count) {
             let card = if let Some(t) = self.dismissal.filter(|_| index == row.selected) {
                 // Keep the original projection even as a short row recentres or a long row scrolls.
-                let origin = style.anchor(strip, row.from, last);
+                let origin = self.anchor(row.from, last);
                 let mut card = style.card(index, index as f32 - row.from, origin, mid);
                 card.tuck(t);
                 card
@@ -272,7 +299,7 @@ impl Dock<'_> {
                 style.card(index, offset, anchor, mid)
             };
             // Omit near-invisible slivers from both drawing and pointer hits.
-            if card.opacity(strip) > 0.03 {
+            if self.card_opacity(&card) > 0.03 {
                 cards.push(card);
             }
         }
@@ -283,6 +310,30 @@ impl Dock<'_> {
                 .then_with(|| b.depth.total_cmp(&a.depth))
         });
         cards
+    }
+
+    /// The rightmost edge drawn in the row, with the focus ring.
+    #[cfg(test)]
+    pub(super) fn row_end(&self) -> f32 {
+        self.covers()
+            .iter()
+            .map(|card| {
+                let half = card.rect.w / 2.;
+                let ring = if card.index == self.recents.selected {
+                    RING
+                } else {
+                    0.
+                };
+                card.rect.center().0 + half / (1. + half * card.tilt) + ring
+            })
+            .fold(0., f32::max)
+    }
+
+    #[cfg(test)]
+    pub(super) fn cards_are_whole(&self) -> bool {
+        self.covers()
+            .iter()
+            .all(|card| card.opacity(self.strip()) > 0.995)
     }
 
     pub(super) fn hit(&self, x: f32, y: f32) -> Option<usize> {
@@ -426,11 +477,17 @@ impl Dock<'_> {
         }
         let row_start = scene.draw.len();
         let strip = self.strip();
-        scene.draw.push(Draw::Clip(Some(strip)));
+        // Whole cards end at the margin; leave their shadow room beyond it.
+        let clip = if self.beside {
+            Rect::new(strip.x - GUTTER, strip.y, strip.w + 2. * GUTTER, strip.h)
+        } else {
+            strip
+        };
+        scene.draw.push(Draw::Clip(Some(clip)));
         for card in self.covers() {
             let start = scene.draw.len();
             self.paint_card(scene, assets, &card);
-            let opacity = card.opacity(strip);
+            let opacity = self.card_opacity(&card);
             if let Some(t) = self
                 .dismissal
                 .filter(|_| card.index == self.recents.selected)
@@ -497,7 +554,12 @@ impl Dock<'_> {
     }
 
     fn paint_clock(&self, scene: &mut Scene, assets: &Assets, clock: &str, date: &str) {
-        let x = 1920. - CLOCK_INSET - CLOCK_WIDTH;
+        let inset = if self.beside {
+            BESIDE_MARGIN
+        } else {
+            CLOCK_INSET
+        };
+        let x = 1920. - inset - CLOCK_WIDTH;
         // Beside the menu the apps take the full width, and the time stands above them.
         let mid = if self.beside {
             self.card_top() - 62.

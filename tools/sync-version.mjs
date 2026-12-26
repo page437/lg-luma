@@ -38,14 +38,20 @@ function updateTomlVersion(source, header, version, filename) {
 export async function syncVersions(directory = root, { check = false } = {}) {
   const read = (filename) => fs.readFile(path.join(directory, filename), 'utf8');
   const { version } = JSON.parse(await read('package.json'));
-  if (typeof version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
-    throw new Error('package.json must have a numeric major.minor.patch release version.');
+  // <version of the original>-p437.<own version without dots>, e.g. 3.28.0-p437.170 for 1.7.0.
+  if (
+    typeof version !== 'string' ||
+    !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-p437\.[1-9]\d*)?$/.test(version)
+  ) {
+    throw new Error(
+      'package.json must have a numeric major.minor.patch release version, optionally with -p437.<number>.',
+    );
   }
 
   const filenames = ['appinfo.json', 'Cargo.toml', 'Cargo.lock', 'readme.md'];
   const sources = await Promise.all(filenames.map(read));
   JSON.parse(sources[0]);
-  const ipkPattern = /\bio\.github\.page437\.luma_\d+\.\d+\.\d+_arm\.ipk\b/g;
+  const ipkPattern = /\bio\.github\.page437\.luma_\d+\.\d+\.\d+(?:-p437\.\d+)?_arm\.ipk\b/g;
   if (![...sources[3].matchAll(ipkPattern)].length) {
     throw new Error('Expected versioned Luma IPK examples in readme.md.');
   }

@@ -2937,6 +2937,7 @@ fn settings_path(state: &State) -> Vec<&str> {
         Some(Subpage::SwitcherShortcut) => language.t("remoteSwitcher"),
         Some(Subpage::QuickShortcut) => language.t("remoteQuick"),
         Some(Subpage::AdvancedShortcut) => language.t("remoteAdvanced"),
+        Some(Subpage::PreviousShortcut) => language.t("remotePrevious"),
         Some(Subpage::Language) => language.t("language"),
         Some(Subpage::AppSorting) => language.t("sorting"),
         Some(Subpage::AppDrawerStyle) => language.t("style"),
@@ -3309,6 +3310,11 @@ fn button_mapper(out: &mut Scene, state: &State, assets: &Assets) {
                 "remoteAdvanced",
                 &state.advanced_shortcut,
             ),
+            (
+                crate::state::PREVIOUS_ROW,
+                "remotePrevious",
+                &state.previous_shortcut,
+            ),
         ] {
             let value = options
                 .iter()
@@ -3608,8 +3614,12 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                     .map(|(label, interval)| (label, None, interval == selected))
                     .collect()
             }
-            Subpage::SwitcherShortcut | Subpage::QuickShortcut | Subpage::AdvancedShortcut => {
+            Subpage::SwitcherShortcut
+            | Subpage::QuickShortcut
+            | Subpage::AdvancedShortcut
+            | Subpage::PreviousShortcut => {
                 let current = match state.subpage {
+                    Some(Subpage::PreviousShortcut) => &state.previous_shortcut,
                     Some(Subpage::AdvancedShortcut) => &state.advanced_shortcut,
                     Some(Subpage::QuickShortcut) => &state.quick_shortcut,
                     _ => &state.switcher_shortcut,

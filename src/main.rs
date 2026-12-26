@@ -993,7 +993,10 @@ fn lifecycle_sender(
         let code = match lifecycle {
             platform::Lifecycle::Relaunch => 1,
             platform::Lifecycle::Close => 2,
-            platform::Lifecycle::Switcher(switcher::Destination::Switcher) => 3,
+            // The mapper itself changes to the previous app; Luma never opens for it.
+            platform::Lifecycle::Switcher(
+                switcher::Destination::Switcher | switcher::Destination::Previous,
+            ) => 3,
             platform::Lifecycle::Switcher(switcher::Destination::Quick) => 4,
             platform::Lifecycle::Switcher(switcher::Destination::Advanced) => 5,
         };
@@ -1725,6 +1728,8 @@ fn run() -> Result<(), String> {
                     quick_notice: state.quick_notice.unwrap_or_default().into(),
                     advanced: state.advanced_shortcut.clone(),
                     advanced_notice: state.advanced_notice.unwrap_or_default().into(),
+                    previousapp: state.previous_shortcut.clone(),
+                    previousapp_notice: state.previous_notice.unwrap_or_default().into(),
                     tv_input: web_settings::TvInputStatus::of(state.tv_input),
                 },
                 widgets: web_settings::WebWidget::all(&state.preferences),

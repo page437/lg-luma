@@ -89,7 +89,7 @@ await fs.cp(path.join(out, 'assets'), path.join(stage, 'assets'), {
       'splash.png',
     ].includes(path.basename(source)) &&
     (!['wallpapers', 'thumbnails'].includes(path.basename(path.dirname(source))) ||
-      /^midnight(?:-plain)?\.(?:jpg|glass\.png)$/.test(path.basename(source))) &&
+      /^(?:midnight|mist)(?:-plain)?\.(?:jpg|glass\.png)$/.test(path.basename(source))) &&
     !(
       source.endsWith('.png') && ['logos', 'ui-icons'].includes(path.basename(path.dirname(source)))
     ),
@@ -154,6 +154,8 @@ await fs.mkdir(state, { recursive: true });
 const result = spawnSync(
   process.execPath,
   [
+    '--require',
+    path.join(root, 'tools/ares-version.cjs'),
     path.join(root, 'node_modules/@webos-tools/cli/bin/ares-package.js'),
     '--no-minify',
     '--outdir',

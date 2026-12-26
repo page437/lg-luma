@@ -1,4 +1,4 @@
-use crate::model::{Preferences, Skin, TileShape};
+use crate::model::{Preferences, Skin, TileEdge, TileShape, TileSize};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -174,12 +174,18 @@ pub fn load(path: &Path) -> Result<Preferences, String> {
     }
 }
 
-/// A new installation starts in the look of the TV. `Preferences::default()` keeps the Luma look:
+/// A new installation looks like page437's own TV. `Preferences::default()` keeps the Luma look:
 /// it also fills in what an older preferences file lacks, and an update must not change that.
 fn first_start() -> Preferences {
     Preferences {
         skin: Skin::Webos,
         tile_shape: TileShape::Lg,
+        tile_size: TileSize::Large,
+        tile_edge: TileEdge::Glow60,
+        background: "mist".into(),
+        switcher_clock: true,
+        show_greeting: false,
+        show_weather: false,
         ..Preferences::default()
     }
 }
@@ -263,6 +269,10 @@ mod first_start_tests {
         let path = root.join("preferences.json");
         let fresh = load(&path).unwrap();
         assert_eq!((fresh.skin, fresh.tile_shape), (Skin::Webos, TileShape::Lg));
+        assert_eq!(
+            (fresh.tile_size, fresh.tile_edge, fresh.background.as_str()),
+            (TileSize::Large, TileEdge::Glow60, "mist")
+        );
         save(&path, &fresh).unwrap();
         let again = load(&path).unwrap();
         assert_eq!((again.skin, again.tile_shape), (Skin::Webos, TileShape::Lg));

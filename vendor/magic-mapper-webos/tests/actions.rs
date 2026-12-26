@@ -305,3 +305,30 @@ fn webhook_delivers_literal_payload_and_headers_to_loopback() {
         .unwrap();
     handle.join().unwrap();
 }
+
+#[test]
+fn previous_app_skips_the_launchers_and_the_app_in_front() {
+    let run = |front: &str, recent: &[&str]| {
+        let list: Vec<_> = recent.iter().map(|id| json!({"appId":id})).collect();
+        let tv = Mock {
+            major: 6,
+            reply: json!({"returnValue":true,"appId":front,"recentsAppList":list}),
+            bluetooth_active: false,
+            calls: RefCell::default(),
+        };
+        let calls = tv.run(
+            "launch_app",
+            json!({"app_id":"io.github.page437.luma","params":{"lumaPreviousApp":true}}),
+        );
+        calls.get(2).map(|call| call[1]["id"].as_str().unwrap().to_owned())
+    };
+    let home = "com.webos.app.home";
+    assert_eq!(run("radio", &[home, "youtube", "kodi"]).unwrap(), "youtube");
+    // Some apps are listed while they are still in front.
+    assert_eq!(run("radio", &["radio", "youtube"]).unwrap(), "youtube");
+    assert_eq!(run("youtube", &["radio", home, "youtube"]).unwrap(), "radio");
+    // From the launcher, back into the app that was left last.
+    assert_eq!(run(home, &[home, "youtube"]).unwrap(), "youtube");
+    assert_eq!(run("io.github.page437.luma", &["youtube"]).unwrap(), "youtube");
+    assert_eq!(run("radio", &["radio", home]), None);
+}

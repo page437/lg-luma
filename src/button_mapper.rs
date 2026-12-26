@@ -1369,9 +1369,7 @@ impl Preview {
                 {
                     use luma_tv_helper::shortcut_setting::switcher;
                     reply["firstSetup"] = json!(true);
-                    s["config"] = switcher::Destination::Switcher
-                        .change(&s["config"], switcher::DEFAULT)
-                        .ok_or("Invalid shortcut")?;
+                    s["config"] = switcher::defaults(&s["config"]).ok_or("Invalid shortcut")?;
                     s["configDigest"] = json!(s["config"].to_string());
                 }
                 s["active"] = json!(true);

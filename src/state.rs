@@ -49,8 +49,9 @@ pub const REMOTE_SHORTCUT_ROW: usize = 20;
 pub const SWITCHER_ROW: usize = 21;
 pub const QUICK_ROW: usize = 22;
 pub const ADVANCED_ROW: usize = 23;
+pub const PREVIOUS_ROW: usize = 24;
 /// General › App Switcher, separate from the Remote button binding.
-pub const APP_SWITCHER_SETTING: usize = 24;
+pub const APP_SWITCHER_SETTING: usize = 29;
 /// System row registering Luma as a TV input (luma-helper tv-input).
 pub const TV_INPUT_ROW: usize = 18;
 /// App drawer row: the grid turns opaque before the motion ends (smooth_drawer_fade).
@@ -347,6 +348,7 @@ pub enum Subpage {
     SwitcherShortcut,
     QuickShortcut,
     AdvancedShortcut,
+    PreviousShortcut,
     TextRendering,
     WebAccess,
     GuestWifi,
@@ -507,6 +509,8 @@ pub struct State {
     pub quick_notice: Option<&'static str>,
     pub advanced_shortcut: String,
     pub advanced_notice: Option<&'static str>,
+    pub previous_shortcut: String,
+    pub previous_notice: Option<&'static str>,
     pub buttons: crate::button_mapper::Session,
     pub web_buttons: crate::button_mapper::Session,
     pub tv_input: TvInput,
@@ -591,6 +595,8 @@ impl State {
             quick_notice: None,
             advanced_shortcut: "off".into(),
             advanced_notice: None,
+            previous_shortcut: "off".into(),
+            previous_notice: None,
             buttons: Default::default(),
             web_buttons: Default::default(),
             tv_input: TvInput::Unknown,
@@ -1556,7 +1562,7 @@ impl State {
     /// Hover and pointer-down must not move the control before pointer-up.
     pub fn pointer_focus(&mut self, target: Target) {
         if self.remote_page()
-            && matches!(target, Target::Setting(REMOTE_SHORTCUT_ROW..=ADVANCED_ROW))
+            && matches!(target, Target::Setting(REMOTE_SHORTCUT_ROW..=PREVIOUS_ROW))
             && !self.remote_shortcuts_focusable()
         {
             return;
@@ -1846,6 +1852,9 @@ impl State {
             a if a.starts_with("advanced_") => {
                 self.request_switcher(Destination::Advanced, &a["advanced_".len()..], true)
             }
+            a if a.starts_with("previousapp_") => {
+                self.request_switcher(Destination::Previous, &a["previousapp_".len()..], true)
+            }
             "tv_input" => self.toggle_tv_input(),
             // The page's System tab reads the input registration like the TV's System section.
             "tv_input_status" if self.tv_input == TvInput::Unknown => {
@@ -2080,6 +2089,7 @@ impl State {
             Some(Subpage::SwitcherShortcut) => Target::Setting(SWITCHER_ROW),
             Some(Subpage::QuickShortcut) => Target::Setting(QUICK_ROW),
             Some(Subpage::AdvancedShortcut) => Target::Setting(ADVANCED_ROW),
+            Some(Subpage::PreviousShortcut) => Target::Setting(PREVIOUS_ROW),
             Some(Subpage::Language) => Target::Setting(4),
             Some(Subpage::TextRendering) => Target::Setting(7),
             Some(Subpage::WallpaperRotation) => Target::WallpaperCycle,
@@ -2152,6 +2162,11 @@ impl State {
                 &mut self.advanced_shortcut,
                 &mut self.advanced_notice,
             ),
+            (
+                Destination::Previous,
+                &mut self.previous_shortcut,
+                &mut self.previous_notice,
+            ),
         ] {
             if let Ok(result) = &reply
                 && result["status"]["config"].is_object()
@@ -2216,6 +2231,7 @@ impl State {
                 Destination::Switcher => Subpage::SwitcherShortcut,
                 Destination::Quick => Subpage::QuickShortcut,
                 Destination::Advanced => Subpage::AdvancedShortcut,
+                Destination::Previous => Subpage::PreviousShortcut,
             };
             self.finish_shortcut_picker(page, edit_notice.is_none());
         }
@@ -2268,6 +2284,7 @@ impl State {
                     | Subpage::SwitcherShortcut
                     | Subpage::QuickShortcut
                     | Subpage::AdvancedShortcut
+                    | Subpage::PreviousShortcut
             )
         ) {
             self.close_subpage();
@@ -2803,7 +2820,7 @@ impl State {
                     && let Some(m) = &self.buttons.model
                 {
                     let first = Target::Choice(crate::button_mapper::first_row(m));
-                    if let Target::Setting(row @ REMOTE_SHORTCUT_ROW..=ADVANCED_ROW) = self.focus {
+                    if let Target::Setting(row @ REMOTE_SHORTCUT_ROW..=PREVIOUS_ROW) = self.focus {
                         match direction {
                             Direction::Left => return self.back(),
                             Direction::Right => return self.activate(),
@@ -2811,7 +2828,7 @@ impl State {
                                 self.focus = Target::Setting(row - 1);
                                 self.dirty = true;
                             }
-                            Direction::Down if row < ADVANCED_ROW => {
+                            Direction::Down if row < PREVIOUS_ROW => {
                                 self.focus = Target::Setting(row + 1);
                                 self.dirty = true;
                             }
@@ -2827,7 +2844,7 @@ impl State {
                         && matches!(direction, Direction::Up)
                         && self.remote_shortcuts_focusable()
                     {
-                        self.focus = Target::Setting(ADVANCED_ROW);
+                        self.focus = Target::Setting(PREVIOUS_ROW);
                         self.dirty = true;
                         return vec![];
                     }
@@ -2860,7 +2877,8 @@ impl State {
                     Some(
                         Subpage::SwitcherShortcut
                         | Subpage::QuickShortcut
-                        | Subpage::AdvancedShortcut,
+                        | Subpage::AdvancedShortcut
+                        | Subpage::PreviousShortcut,
                     ) => crate::web_settings::switcher_options(self.preferences.language).len(),
                     Some(Subpage::Language) => Language::ALL.len(),
                     Some(Subpage::DateFormat) => crate::model::DateFormat::ALL.len(),
@@ -3367,7 +3385,7 @@ impl State {
         if self.overlay.is_none()
             && matches!(
                 self.focus,
-                Target::Setting(REMOTE_SHORTCUT_ROW..=ADVANCED_ROW)
+                Target::Setting(REMOTE_SHORTCUT_ROW..=PREVIOUS_ROW)
             )
         {
             return self.activate();
@@ -3496,6 +3514,7 @@ impl State {
             Destination::Switcher => (&self.switcher_shortcut, &mut self.switcher_notice),
             Destination::Quick => (&self.quick_shortcut, &mut self.quick_notice),
             Destination::Advanced => (&self.advanced_shortcut, &mut self.advanced_notice),
+            Destination::Previous => (&self.previous_shortcut, &mut self.previous_notice),
         };
         model.next = Some(magic_mapper_runtime::editor::Request::Configure(
             serde_json::json!({(destination.field()):value,"previous":previous}),
@@ -5244,10 +5263,11 @@ impl State {
                         return self.request_shortcut("status");
                     }
                     REMOTE_SHORTCUT_ROW => return vec![],
-                    row @ (SWITCHER_ROW | QUICK_ROW | ADVANCED_ROW)
+                    row @ (SWITCHER_ROW | QUICK_ROW | ADVANCED_ROW | PREVIOUS_ROW)
                         if self.buttons.shortcut_visible() =>
                     {
                         let (page, current) = match row {
+                            PREVIOUS_ROW => (Subpage::PreviousShortcut, &self.previous_shortcut),
                             ADVANCED_ROW => (Subpage::AdvancedShortcut, &self.advanced_shortcut),
                             QUICK_ROW => (Subpage::QuickShortcut, &self.quick_shortcut),
                             _ => (Subpage::SwitcherShortcut, &self.switcher_shortcut),
@@ -5484,12 +5504,14 @@ impl State {
                     Some(
                         Subpage::SwitcherShortcut
                         | Subpage::QuickShortcut
-                        | Subpage::AdvancedShortcut,
+                        | Subpage::AdvancedShortcut
+                        | Subpage::PreviousShortcut,
                     ) => {
                         let choices =
                             crate::web_settings::switcher_options(self.preferences.language);
                         if let Some((key, _)) = choices.get(index) {
                             let destination = match self.subpage {
+                                Some(Subpage::PreviousShortcut) => Destination::Previous,
                                 Some(Subpage::AdvancedShortcut) => Destination::Advanced,
                                 Some(Subpage::QuickShortcut) => Destination::Quick,
                                 _ => Destination::Switcher,

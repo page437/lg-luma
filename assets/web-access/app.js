@@ -1173,6 +1173,7 @@ function buttonMapperSection() {
       rows.push(switcherSection('switcher', 'remoteSwitcher'));
       rows.push(switcherSection('quick', 'remoteQuick'));
       rows.push(switcherSection('advanced', 'remoteAdvanced'));
+      rows.push(switcherSection('previousapp', 'remotePrevious'));
     }
   }
   if (panel.message) {
@@ -1557,7 +1558,11 @@ setInterval(() => {
         // A poll can finish after a mapper action or another settings request.
         if (mapperPending || state !== before) return;
         // Replacing a focused native picker closes its menu mid-selection.
-        if (['shortcut', 'switcher', 'quick', 'advanced'].includes(document.activeElement?.name))
+        if (
+          ['shortcut', 'switcher', 'quick', 'advanced', 'previousapp'].includes(
+            document.activeElement?.name,
+          )
+        )
           return;
         const panel = state.system?.button_mapper;
         const shortcutChanged =
@@ -1568,6 +1573,8 @@ setInterval(() => {
             state.system.quick_notice !== result.system.quick_notice ||
             state.system.advanced !== result.system.advanced ||
             state.system.advanced_notice !== result.system.advanced_notice ||
+            state.system.previousapp !== result.system.previousapp ||
+            state.system.previousapp_notice !== result.system.previousapp_notice ||
             state.system.switcher_notice !== result.system.switcher_notice);
         if (
           panel &&

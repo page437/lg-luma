@@ -415,9 +415,7 @@ fn request(sys: &impl System, command: Request, prefetch: bool) -> Result<Value>
             let response = enable(sys, &runtime, None)?;
             let config = &response["status"]["config"];
             if config == &json!({}) {
-                let next = super::switcher::Destination::Switcher
-                    .change(config, super::switcher::DEFAULT)
-                    .ok_or(INVALID)?;
+                let next = super::switcher::defaults(config).ok_or(INVALID)?;
                 // The default switcher binding makes an empty new profile
                 // indistinguishable from an existing one after this write.
                 let mut reply = runtime.configure(&next).map_err(|_| FAILED)?;

@@ -580,16 +580,19 @@ exec ../../../../test-bin --exact shortcut_setting::tests::preview_child
         assert_ne!(run(json!("Install"))["firstSetup"], true);
         {
             let config = run(json!("Status"))["status"]["config"].clone();
-            assert_eq!(switcher::Destination::Switcher.current(&config), "tv_short");
+            assert_eq!(
+                switcher::Destination::Switcher.current(&config),
+                "exit_short"
+            );
             let change = |previous: &str, value: &str| {
                 run(json!({"Configure":{"switcher":value,"previous":previous}}))
             };
-            let moved = change("tv_short", "red_double");
+            let moved = change("exit_short", "red_double");
             assert_eq!(
                 switcher::Destination::Switcher.current(&moved["status"]["config"]),
                 "red_double"
             );
-            assert_eq!(change("tv_short", "off")["stale"], true);
+            assert_eq!(change("exit_short", "off")["stale"], true);
             let quick = |previous: &str, value: &str| {
                 run(json!({"Configure":{"quick":value,"previous":previous}}))
             };
@@ -606,6 +609,8 @@ exec ../../../../test-bin --exact shortcut_setting::tests::preview_child
                     moved["status"]["config"]
                 );
             }
+            let previous = json!({"Configure":{"previousapp":"off","previous":"back_double"}});
+            assert!(run(previous)["status"]["config"].get("back").is_none());
             assert_eq!(change("red_double", "off")["status"]["config"], json!({}));
         }
         let settings = run(json!({"Settings":{"block_mouse":true}}));

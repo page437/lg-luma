@@ -49,6 +49,15 @@ async function fixture(t, version = '2.0.4') {
 const readMetadata = (directory) =>
   Promise.all(metadata.map((filename) => fs.readFile(path.join(directory, filename), 'utf8')));
 
+test('the version names the original and the fork behind it', async (t) => {
+  const directory = await fixture(t, '3.29.0-p437.171');
+  await syncVersions(directory);
+  await syncVersions(directory, { check: true });
+  const [appinfo, , , readme] = await readMetadata(directory);
+  assert.equal(JSON.parse(appinfo).version, '3.29.0-p437.171');
+  assert.match(readme, /io\.github\.page437\.luma_3\.29\.0-p437\.171_arm\.ipk/);
+});
+
 test('version sync changes only release versions and is idempotent', async (t) => {
   const directory = await fixture(t, '3.1.0');
   const before = await readMetadata(directory);

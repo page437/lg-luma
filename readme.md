@@ -31,9 +31,9 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 
 **Kacheln** (Einstellungen → Allgemein → App-Übersicht)
 
-- **Vier Größen:** groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite
+- **Vier Größen:** groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite, Standard bei neuer Installation ist „groß“
 - **Sieben Formen:** quadratisch, abgerundet, rund, oval, rechteckig, Hochformat und **LG** mit den Maßen des LG-Startmenüs (Standard bei neuer Installation)
-- **Kachelrand:** feine Linie oder Leuchtrand in fünf Stärken, damit dunkle Kacheln auf dunklem Hintergrund erkennbar bleiben. Standard ist „Aus“
+- **Kachelrand:** feine Linie oder Leuchtrand in fünf Stärken, damit dunkle Kacheln auf dunklem Hintergrund erkennbar bleiben. Standard bei neuer Installation ist der Leuchtrand mit 60 %
 - **Gleichmäßig große Logos:** Leere Ränder in den Icons werden abgeschnitten, auch bei später installierten Apps
 
 **Design** (Einstellungen → Allgemein → Design)
@@ -41,9 +41,22 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 - **Luma:** dunkle Glasflächen
 - **LG webOS (Standard bei neuer Installation):** Farben, Schrift und Symbole wie in den Einstellungen des Fernsehers (webOS 6). Schrift und Symbole werden vom Fernseher gelesen und liegen der App nicht bei. „Hoher Kontrast“ und „Menütransparenz“ werden vom Fernseher übernommen
 
+**Aussehen nach der Installation:** LG-Design, große Kacheln in LG-Form mit Leuchtrand, Hintergrundbild „Nebel“ und Uhr im Umschalter. Ein Update ändert vorhandene Einstellungen nicht.
+
 **App-Umschalter und Schnelleinstellungen auf einer Taste**
 
-Ein Druck auf die **TV-Taste** zeigt links das Menü und rechts unten die zuletzt benutzten Apps. Die Taste lässt sich unter „Fernbedienung“ ändern (kurz, lang oder doppelt). Wer schon eine Taste eingestellt hat, behält sie.
+Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Menü und rechts unten die zuletzt benutzten Apps. Die Taste lässt sich unter „Fernbedienung“ ändern (kurz, lang oder doppelt). Wer schon eine Taste eingestellt hat, behält sie.
+
+**Tastenbelegung bei neuer Installation**, sobald unter „Fernbedienung“ die Tastenbelegung eingerichtet ist:
+
+| Taste der Fernbedienung | Funktion |
+|---|---|
+| EXIT kurz | App-Umschalter und Schnelleinstellungen |
+| Zurück zweimal schnell | zur vorherigen App und wieder zurück |
+| EXIT lang | normale EXIT-Funktion des Fernsehers |
+| Netflix, Disney+, Rakuten TV, TV und alle anderen | unverändert wie von LG vorgesehen, frei belegbar |
+
+**Im Umschalter:**
 
 | Taste | Bei den Apps | Im Menü |
 |---|---|---|
@@ -62,9 +75,10 @@ Ein Druck auf die **TV-Taste** zeigt links das Menü und rechts unten die zuletz
 - „Was ist neu?“ beschreibt diese Fassung (Einstellungen → System)
 - **Sicherheitsnetz als Standard-Launcher:** Startet der Fernseher abgesichert (Failsafe), kommt das originale LG-Menü. Stürzt der Launcher beim Einschalten ab, wird nach etwa einer Minute auf das LG-Menü umgeschaltet, bis dahin bleibt der Bildschirm schwarz. Der nächste Kaltstart versucht es wieder mit dem Launcher
 - Eigene Kennung `io.github.page437.luma`, kann neben dem Original installiert sein
+- **Versionsnummer:** vorne steht die Version des Originals, hinter `p437` die eigene. `3.28.0-p437.170` ist also Fassung 1.7.0 auf dem Stand von Luma 3.28.0
 - Kein eingebauter Updater: Updates kommen über den Homebrew Channel
 
-*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). One press of the TV key shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, Bluetooth devices can be paired from the menu, and a Stadia controller that connects without sending button presses is reconnected automatically. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
+*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). A short press of EXIT shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, Bluetooth devices can be paired from the menu, and a Stadia controller that connects without sending button presses is reconnected automatically. Pressing Back twice changes between the last two apps. Holding EXIT keeps its usual function, and all other keys stay as LG set them. The version starts with that of the original, followed by this fork's own. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
 
 ## Installation
 
@@ -261,7 +275,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_1.6.4_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_3.28.0-p437.170_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -604,7 +618,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_1.6.4_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_3.28.0-p437.170_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The
