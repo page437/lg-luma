@@ -252,6 +252,33 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     result.map_err(|e| format!("Could not save {}: {e}", path.display()))
 }
 
+#[cfg(test)]
+mod first_start_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_new_installation_starts_in_the_lg_look() {
+        let root = std::env::temp_dir().join(format!("luma-first-start-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("preferences.json");
+        let fresh = load(&path).unwrap();
+        assert_eq!((fresh.skin, fresh.tile_shape), (Skin::Webos, TileShape::Lg));
+        save(&path, &fresh).unwrap();
+        let again = load(&path).unwrap();
+        assert_eq!((again.skin, again.tile_shape), (Skin::Webos, TileShape::Lg));
+        // A file from before the choice existed, and a deliberate choice.
+        for text in ["{}", r#"{"skin":"luma","tile_shape":"square"}"#] {
+            fs::write(&path, text).unwrap();
+            let kept = load(&path).unwrap();
+            assert_eq!(
+                (kept.skin, kept.tile_shape),
+                (Skin::Luma, TileShape::Square)
+            );
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
+
 #[cfg(all(test, feature = "webos", unix))]
 mod tests {
     use super::*;
@@ -340,25 +367,6 @@ mod tests {
         let error = tv_path_in(candidates.clone(), &fixture.legacy(), foreign_user).unwrap_err();
         assert!(error.contains("not owned by the app user"));
         assert!(candidates.iter().all(|path| !path.exists()));
-    }
-
-    #[test]
-    fn only_a_new_installation_starts_in_the_lg_look() {
-        let fixture = Fixture::new();
-        let path = &fixture.candidates()[0];
-        let fresh = load(path).unwrap();
-        assert_eq!((fresh.skin, fresh.tile_shape), (Skin::Webos, TileShape::Lg));
-        save(path, &fresh).unwrap();
-        assert_eq!(load(path).unwrap(), fresh);
-        // A file from before the choice existed, and a deliberate choice.
-        for text in ["{}", r#"{"skin":"luma","tile_shape":"square"}"#] {
-            fs::write(path, text).unwrap();
-            let kept = load(path).unwrap();
-            assert_eq!(
-                (kept.skin, kept.tile_shape),
-                (Skin::Luma, TileShape::Square)
-            );
-        }
     }
 
     #[test]
