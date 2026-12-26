@@ -134,7 +134,7 @@ impl PaintState {
     }
 }
 
-fn intersection(a: Rect, b: Rect) -> Rect {
+pub fn intersection(a: Rect, b: Rect) -> Rect {
     let x = a.x.max(b.x);
     let y = a.y.max(b.y);
     Rect::new(

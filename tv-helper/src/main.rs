@@ -41,6 +41,7 @@ fn run() -> luma_tv_helper::Result<Value> {
             let source = serde_json::from_str(arg(1)?).map_err(|e| e.to_string())?;
             files::read_icons(&sys, &source)
         }
+        "gamepad-watch" if args.len() == 1 => luma_tv_helper::gamepad::watch(&sys),
         "uninstall-app" => Ok(uninstall::remove(arg(1)?, sys.uid())),
         "home" => home::dispatch(
             &sys,

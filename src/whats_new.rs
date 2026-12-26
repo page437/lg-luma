@@ -1,14 +1,13 @@
 //! One guide per feature release, not one interruption per app update.
 use crate::{
     i18n::Language,
-    model::HomeWidget,
     state::{Direction, Effect, Overlay, Page, State, Target},
 };
 use serde::{Deserialize, Serialize};
 
 // Increment only when replacing the guide. The running version is assigned by
 // the release workflow, so never predict it here or compare version strings.
-const EDITION: u32 = 2;
+const EDITION: u32 = 4;
 
 pub const INDICATOR_DURATION: std::time::Duration = std::time::Duration::from_millis(200);
 
@@ -80,9 +79,23 @@ pub struct Slide {
 
 pub const SLIDES: &[Slide] = &[
     Slide {
-        title: "whatsNewSwitcher",
+        title: "whatsNewDesign",
+        body: Some("whatsNewDesignBody"),
+        note: Some(Note::Settings(&["interface", "skin"])),
+        credit: None,
+        visual: Visual::Screenshot("whats-new/design.jpg"),
+    },
+    Slide {
+        title: "whatsNewTiles",
+        body: Some("whatsNewTilesBody"),
+        note: Some(Note::Settings(&["interface", "appDrawer"])),
+        credit: None,
+        visual: Visual::Screenshot("whats-new/tiles.jpg"),
+    },
+    Slide {
+        title: "appSwitcher",
         body: Some("whatsNewSwitcherBody"),
-        note: Some(Note::Settings(&["interface", "appSwitcher"])),
+        note: Some(Note::Settings(&["webRemote"])),
         credit: None,
         visual: Visual::Screenshot("whats-new/app-switcher.jpg"),
     },
@@ -90,7 +103,7 @@ pub const SLIDES: &[Slide] = &[
         title: "whatsNewQuick",
         body: Some("whatsNewQuickBody"),
         note: None,
-        credit: Some("whatsNewQuickCredit"),
+        credit: None,
         visual: Visual::Screenshot("whats-new/quick-settings.jpg"),
     },
     Slide {
@@ -101,17 +114,17 @@ pub const SLIDES: &[Slide] = &[
         visual: Visual::Screenshot("whats-new/advanced-settings.jpg"),
     },
     Slide {
-        title: "weatherForecast",
-        body: Some("whatsNewForecastBody"),
-        note: Some(Note::Settings(&["widgets", "addWidget", "weatherForecast"])),
+        title: "whatsNewDevices",
+        body: Some("whatsNewDevicesBody"),
+        note: None,
         credit: None,
-        visual: Visual::Screenshot("whats-new/weather-forecast.jpg"),
+        visual: Visual::Screenshot("whats-new/devices.jpg"),
     },
     Slide {
         title: "whatsNewThanks",
         body: None,
         note: Some(Note::Replay),
-        credit: None,
+        credit: Some("whatsNewCredits"),
         visual: Visual::SignOff,
     },
 ];
@@ -170,12 +183,9 @@ pub struct LocalizedSlide {
 
 impl Slide {
     pub fn localized(&self, lang: Language) -> LocalizedSlide {
-        let forecast = HomeWidget::WeatherForecast;
         let labels = [
             ("screenOff", lang.t("webScreenOff")),
             ("advanced", lang.t("mapperAdvanced")),
-            ("compact", forecast.weather_size_label(true)),
-            ("wide", forecast.weather_size_label(false)),
         ];
         LocalizedSlide {
             title: lang.t(self.title),
@@ -200,7 +210,7 @@ pub fn web_guide(lang: Language) -> serde_json::Value {
         })
         .collect();
     serde_json::json!({
-        "version": crate::update::CURRENT,
+        "version": env!("CARGO_PKG_VERSION"),
         "slides": slides,
         "finishTitle": lang.t("whatsNewFinishTitle"),
         "replayHint": replay_hint(lang),
@@ -295,7 +305,7 @@ impl State {
                 if self.preferences.whats_new.pending() {
                     self.preferences.whats_new = Receipt {
                         edition: EDITION,
-                        confirmed_version: Some(crate::update::CURRENT.into()),
+                        confirmed_version: Some(env!("CARGO_PKG_VERSION").into()),
                     };
                     effects.push(Effect::Save);
                 }

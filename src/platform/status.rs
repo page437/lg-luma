@@ -1,5 +1,8 @@
 //! Read-only advanced Information and Network details. Call `info` and `network` on the worker only.
-use super::quick;
+use super::{
+    bluetooth::{self, Address},
+    quick,
+};
 use serde_json::{Value, json};
 use std::{
     net::IpAddr,
@@ -13,6 +16,21 @@ pub struct Status {
     pub source: Option<String>,
     pub signal: Vec<String>,
     pub network: Option<Network>,
+    pub devices: Vec<Device>,
+    /// The code to type on the device being paired.
+    pub code: Option<String>,
+}
+
+/// The rows above "Search" and "Open LG Settings" that fit on the Bluetooth page.
+pub const MAX_DEVICES: usize = 8;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    pub name: String,
+    pub address: Address,
+    pub paired: bool,
+    pub connected: bool,
+    pub audio: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -60,6 +78,8 @@ impl Status {
             source,
             signal,
             network: None,
+            devices: Vec::new(),
+            code: None,
         }
     }
 
@@ -73,6 +93,20 @@ impl Status {
         .and_then(|reply| Network::parse(&reply));
         Self {
             network,
+            ..Self::default()
+        }
+    }
+
+    pub fn bluetooth(pairing: bool) -> Self {
+        let devices = quick::invoke(
+            "luna://com.webos.service.bluetooth2/device/getStatus",
+            &json!({}),
+        )
+        .map(|reply| devices(&reply))
+        .unwrap_or_default();
+        Self {
+            devices,
+            code: pairing.then(bluetooth::code).flatten(),
             ..Self::default()
         }
     }
@@ -98,8 +132,56 @@ impl Status {
                 address: Some("192.0.2.24".into()),
                 dns: Some("192.0.2.1".into()),
             }),
+            devices: vec![
+                Self::demo_device("Demo Keyboard", 1, true, false),
+                Self::demo_device("Demo Controller", 2, true, true),
+            ],
+            code: None,
         }
     }
+
+    /// Offline preview only.
+    pub fn demo_device(name: &str, id: u8, paired: bool, connected: bool) -> Device {
+        Device {
+            name: name.into(),
+            address: Address::new(&format!("02:00:00:00:00:{id:02x}")).unwrap(),
+            paired,
+            connected,
+            audio: false,
+        }
+    }
+}
+
+/// The page lists devices from last to first: connected, paired, then newly found ones, with
+/// keyboards, controllers and audio before phones and TVs nearby.
+fn devices(reply: &Value) -> Vec<Device> {
+    let mut devices: Vec<_> = reply["devices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|device| device["blocked"] != true)
+        .filter_map(|device| {
+            let name = label(&device["name"], 64)?;
+            // LG names a device it knows nothing about after its address.
+            if Address::new(&name.replace('-', ":")).is_some() {
+                return None;
+            }
+            let major = device["classOfDevice"].as_u64().unwrap_or(0) >> 8 & 0x1f;
+            let found = Device {
+                name,
+                address: Address::new(device["address"].as_str()?)?,
+                paired: device["paired"] == true,
+                connected: device["connectedProfiles"]
+                    .as_array()
+                    .is_some_and(|profiles| !profiles.is_empty()),
+                audio: major == 4,
+            };
+            Some((matches!(major, 4 | 5), found))
+        })
+        .collect();
+    devices.sort_by_key(|(useful, device)| (device.paired, device.connected, *useful));
+    devices.drain(..devices.len().saturating_sub(MAX_DEVICES));
+    devices.into_iter().map(|(_, device)| device).collect()
 }
 
 fn badges(reply: &Value) -> Vec<String> {
@@ -256,6 +338,41 @@ mod tests {
         reply["wired"] = Value::Null;
         reply["wifi"]["state"] = json!("disconnected");
         assert!(Network::parse(&reply).is_none());
+    }
+
+    #[test]
+    fn bluetooth_lists_connected_paired_and_found_devices_from_last_to_first() {
+        let device = |name: &str, id: u8, paired: bool, profiles: Value, class: u32| json!({"name":name, "address":format!("02:00:00:00:00:{id:02x}"), "paired":paired, "connectedProfiles":profiles, "classOfDevice":class});
+        let mut found = vec![
+            device("Controller", 1, true, json!(["gatt", "hid"]), 1288),
+            device("Speaker", 2, false, json!([]), 0x24_0414),
+            device("Keyboard", 3, true, json!([]), 9536),
+            device("Neighbour's TV", 4, false, json!([]), 0),
+            device("bad\nname", 5, true, json!([]), 0),
+            device("02-00-00-00-00-06", 6, false, json!([]), 0),
+            json!({"name":"no address", "paired":true}),
+        ];
+        let listed = devices(&json!({"devices":found}));
+        assert_eq!(
+            listed
+                .iter()
+                .map(|d| (d.name.as_str(), d.paired, d.connected, d.audio))
+                .collect::<Vec<_>>(),
+            [
+                ("Neighbour's TV", false, false, false),
+                ("Speaker", false, false, true),
+                ("Keyboard", true, false, false),
+                ("Controller", true, true, false)
+            ]
+        );
+        for id in 10..30 {
+            found.push(device("Other", id, false, json!([]), 1288));
+        }
+        let listed = devices(&json!({"devices":found}));
+        assert_eq!(listed.len(), MAX_DEVICES);
+        assert_eq!(listed.last().unwrap().name, "Controller");
+        assert_eq!(listed[MAX_DEVICES - 2].name, "Keyboard");
+        assert!(devices(&json!({})).is_empty());
     }
 
     #[test]

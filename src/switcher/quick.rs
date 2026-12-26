@@ -13,18 +13,22 @@ type Reply = (Snapshot, Option<Status>);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Focus {
+    /// The menu stands beside the recent apps, which have the focus.
+    Apps,
     #[default]
     Inputs,
     Value(Control),
+    Bluetooth,
     ScreenOff,
     Advanced,
 }
 
-pub(super) const ROWS: [Focus; 6] = [
+pub(super) const ROWS: [Focus; 7] = [
     Focus::Value(Control::Brightness),
     Focus::Value(Control::Picture),
     Focus::Value(Control::Sound),
     Focus::Value(Control::Sleep),
+    Focus::Bluetooth,
     Focus::ScreenOff,
     Focus::Advanced,
 ];
@@ -45,10 +49,13 @@ pub(super) struct Menu {
     pending: Option<mpsc::Receiver<Result<Reply, String>>>,
     brightness: Option<usize>,
     reload: bool,
+    // Bluetooth: what the page waits for, and a choice made during a status read.
+    pub(super) watch: Option<super::bluetooth::Watch>,
+    pub(super) queued: Option<crate::platform::bluetooth::Command>,
 }
 
 impl Menu {
-    fn start(&mut self, job: impl FnOnce() -> Result<Reply, String> + Send + 'static) {
+    pub(super) fn start(&mut self, job: impl FnOnce() -> Result<Reply, String> + Send + 'static) {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         thread::spawn(move || {
@@ -85,6 +92,8 @@ impl Menu {
     /// while waiting, only load the one that is still visible on completion.
     pub(super) fn refresh(&mut self) {
         self.brightness = None;
+        self.watch = None;
+        self.queued = None;
         if !TV {
             if let Some(p) = &mut self.panel {
                 p.status = Status::demo();
@@ -113,6 +122,8 @@ impl Menu {
     }
 
     pub fn close(&mut self) {
+        self.watch = None;
+        self.queued = None;
         self.reload = false;
         self.brightness = None;
     }
@@ -133,10 +144,10 @@ impl Menu {
             match result {
                 Ok((values, status)) => {
                     self.values = values;
+                    if let Some(status) = status {
+                        self.show_status(status);
+                    }
                     if let Some(panel) = &mut self.panel {
-                        if let Some(status) = status {
-                            panel.status = status;
-                        }
                         if panel
                             .item()
                             .is_some_and(|item| !item.editable(&self.values))
@@ -151,8 +162,11 @@ impl Menu {
                     if let Some(index) = self.brightness.take() {
                         self.apply(Control::Brightness, index);
                     }
+                    self.follow();
                 }
                 Err(error) => {
+                    self.watch = None;
+                    self.queued = None;
                     eprintln!("Quick Settings: {error}");
                     self.brightness = None;
                     self.failed = true;
@@ -175,7 +189,7 @@ impl Menu {
         self.choice.is_none()
             && match self.focus {
                 Focus::Value(_) => self.focus == self.first_control(),
-                Focus::ScreenOff => self.first_control() == Focus::Advanced,
+                Focus::Bluetooth => self.first_control() == Focus::Advanced,
                 _ => false,
             }
     }
@@ -268,7 +282,22 @@ impl Menu {
 }
 
 impl Dock<'_> {
+    /// The Back key. Beside the apps it returns to them from anywhere in the menu, and only a
+    /// second press closes everything. An open list of choices is left first.
     pub(super) fn back(&mut self) -> bool {
+        let editing = self.menu.choice.is_some()
+            || self.menu.panel.as_ref().is_some_and(|p| p.draft.is_some());
+        if self.beside && self.picker.is_some() && !editing {
+            if self.menu.panel.is_some() {
+                self.menu.show(None);
+            }
+            return self.close_picker();
+        }
+        self.step_out()
+    }
+
+    /// One level up inside the menu.
+    pub(super) fn step_out(&mut self) -> bool {
         if self.picker.is_some() {
             if let Some(panel) = &mut self.menu.panel {
                 self.launch_status = None;
@@ -291,10 +320,16 @@ impl Dock<'_> {
 
     pub(super) fn quick_activate(&mut self) -> Option<Action> {
         match self.menu.focus {
+            Focus::Apps => None,
             Focus::Inputs => self.activate(),
             Focus::Advanced => {
                 self.launch_status = None;
                 self.menu.show(Some(Section::Picture));
+                None
+            }
+            Focus::Bluetooth => {
+                self.launch_status = None;
+                self.menu.show(Some(Section::Bluetooth));
                 None
             }
             Focus::ScreenOff => Some(Action::Tv(Command::ScreenOff)),
@@ -348,10 +383,16 @@ impl Dock<'_> {
                 let delta = if forward { 1 } else { -1 };
                 if self.menu.choice.is_some() {
                     if !forward && !repeat {
-                        self.back();
+                        self.step_out();
                     }
                 } else {
                     match self.menu.focus {
+                        // The apps are to the right of the menu, in every language.
+                        Focus::Inputs | Focus::ScreenOff if self.beside => {
+                            if key == K::Right && !repeat {
+                                self.back();
+                            }
+                        }
                         Focus::Inputs => {
                             self.back();
                         }
@@ -405,7 +446,7 @@ mod tests {
         assert!(
             !scene
                 .iter()
-                .any(|draw| matches!(draw, Draw::Text(text, r, ..) if text == "…" || r.y > 932.))
+                .any(|draw| matches!(draw, Draw::Text(text, r, ..) if text == "…" || r.y > 932. && text == prefs.language.t("webSaving")))
         );
         let has_notice = |dock: &Dock<'_>, key| {
             dock.scene(&assets, "", "").iter().any(|draw| matches!(draw, Draw::Text(text, r, ..) if r.y > 932. && text == prefs.language.t(key)))

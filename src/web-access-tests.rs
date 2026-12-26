@@ -36,7 +36,7 @@ fn paired_guide(cookie: &str, lang: crate::i18n::Language) -> serde_json::Value 
     let (status, _, body) = get("/api/whats-new", cookie);
     assert_eq!(status, 200);
     let guide: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(guide["version"], crate::update::CURRENT);
+    assert_eq!(guide["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(guide["finishTitle"], lang.t("whatsNewFinishTitle"));
     let slides = guide["slides"].as_array().unwrap();
     assert_eq!(slides.len(), crate::whats_new::SLIDES.len());
@@ -409,24 +409,20 @@ fn pairs_once_and_then_changes_settings() {
     assert_eq!(get("/api/whats-new", "").0, 401);
     let guide = paired_guide(&cookie, settings.language);
     let slides = &guide["slides"];
-    assert_eq!(slides[0]["note"], "Settings › General › App Switcher");
-    assert!(slides[1]["body"].as_str().unwrap().contains("Down"));
-    assert_eq!(slides[1]["credit"], "Inspired by webOS Quick Menu.");
-    assert!(slides[1]["note"].is_null() && slides[2]["note"].is_null());
-    assert_eq!(
-        slides[3]["note"],
-        "Settings › Widgets › Add widget › Weather Forecast"
-    );
+    assert_eq!(slides[0]["note"], "Settings › General › Design");
+    assert!(slides[3]["body"].as_str().unwrap().contains("Down"));
+    assert!(slides[3]["note"].is_null() && slides[4]["note"].is_null());
     assert_eq!(
         guide["replayHint"],
         "You can revisit this guide in Settings › System › What’s new.\nTo stop seeing guides, turn off “Show What’s new updates”."
     );
     for (i, path) in [
+        "whats-new/design.jpg",
+        "whats-new/tiles.jpg",
         "whats-new/app-switcher.jpg",
         "whats-new/quick-settings.jpg",
         "whats-new/advanced-settings.jpg",
-        "whats-new/weather-forecast.jpg",
-        "ui-icons/signature.svg",
+        "ui-icons/luma-mark.svg",
     ]
     .into_iter()
     .enumerate()
@@ -435,7 +431,7 @@ fn pairs_once_and_then_changes_settings() {
         assert_eq!(get(&route, "").0, 401);
         let (status, headers, bytes) = http_bytes(&get_request(&route, &cookie));
         assert_eq!(status, 200, "{route}");
-        let mime = if i == 4 {
+        let mime = if i == 5 {
             "image/svg+xml"
         } else {
             "image/jpeg"
@@ -447,7 +443,7 @@ fn pairs_once_and_then_changes_settings() {
             "{route} must serve {path}"
         );
     }
-    assert_eq!(get("/api/whats-new/5", &cookie).0, 404);
+    assert_eq!(get("/api/whats-new/6", &cookie).0, 404);
     assert_eq!(get("/api/whats-new/9999", &cookie).0, 404);
     assert_eq!(get("/api/whats-new/../preferences.json", &cookie).0, 404);
 
@@ -865,27 +861,6 @@ fn pairs_once_and_then_changes_settings() {
     let (status, _, body) = post("/api/settings", &cookie, &legacy.to_string());
     assert_eq!(status, 200);
     assert!(body.contains("\"show_whats_new\":false"));
-    assert!(service.receiver.try_recv().is_err());
-
-    let route = "/api/settings?change=update_notifications";
-    legacy
-        .as_object_mut()
-        .unwrap()
-        .remove("update_notifications");
-    assert_eq!(post(route, &cookie, &legacy.to_string()).0, 422);
-    legacy["update_notifications"] = serde_json::json!("false");
-    assert_eq!(post(route, &cookie, &legacy.to_string()).0, 422);
-    legacy["update_notifications"] = serde_json::json!(false);
-    assert_eq!(post(route, &cookie, &legacy.to_string()).0, 200);
-    let Event::Settings(revision, updated) = next_event(&service) else {
-        panic!("expected update notification opt-out")
-    };
-    assert_eq!(updated.update_notifications, Some(false));
-    service.acknowledge(revision);
-    legacy["update_notifications"] = serde_json::json!(true);
-    let (status, _, body) = post("/api/settings", &cookie, &legacy.to_string());
-    assert_eq!(status, 200);
-    assert!(body.contains("\"update_notifications\":false"));
     assert!(service.receiver.try_recv().is_err());
 
     // Only an explicit, valid animation choice can change the saved style.

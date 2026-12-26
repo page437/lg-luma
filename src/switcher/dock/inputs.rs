@@ -1,4 +1,4 @@
-use super::{Assets, Dock, Draw, Rect, TextStyle, WHITE, icon, line, view};
+use super::{Assets, Dock, Draw, Rect, WHITE, font, icon, ink, lg, line, view};
 use crate::{
     model::Input,
     switcher::{
@@ -46,13 +46,15 @@ impl Dock<'_> {
         group: Rect,
     ) {
         if picker.inputs.is_empty() {
-            let (label, style) = assets.fit_line(
-                picker.status,
-                TextStyle::new(22.).weight(500),
-                group.w - 36.,
-                19.,
-            );
-            draw.push(Draw::Text(label, group, style, [1., 1., 1., 0.72], true));
+            let (label, style) =
+                assets.fit_line(picker.status, font(22., 500, 0.), group.w - 36., 19.);
+            draw.push(Draw::Text(
+                label,
+                group,
+                style,
+                ink([1., 1., 1., 0.72]),
+                true,
+            ));
             return;
         }
         let active = self.menu.focus == Focus::Inputs;
@@ -115,8 +117,12 @@ impl Dock<'_> {
         selected: bool,
     ) {
         let fg = if selected {
-            draw.push(Draw::Shape(row, ROW_RADIUS, 0., [0.95, 0.96, 0.97, 1.]));
-            [0.075, 0.09, 0.11, 1.]
+            if lg() {
+                super::quick::focus_surface(draw, row)
+            } else {
+                draw.push(Draw::Shape(row, ROW_RADIUS, 0., [0.95, 0.96, 0.97, 1.]));
+                [0.075, 0.09, 0.11, 1.]
+            }
         } else {
             WHITE
         };
@@ -137,23 +143,13 @@ impl Dock<'_> {
         };
         // Give the port a stable trailing edge. Long custom names truncate before
         // they can crowd the connection light or push it out of the panel.
-        let (detail, style) = assets.fit_line(
-            detail,
-            TextStyle::new(19.).weight(500).tracking(-0.015),
-            150.,
-            18.,
-        );
+        let (detail, style) = assets.fit_line(detail, font(19., 500, -0.015), 150., 18.);
         let width = assets.width(&detail, style).ceil() + 3.;
         let x = row.x + row.w - 20. - width;
         let title_x = row.x + 69.;
         let dot_x = x - 8. - DOT_SIZE;
         let title_width = dot_x - 18. - title_x;
-        let (label, title_style) = assets.fit_line(
-            name,
-            TextStyle::new(23.).weight(600).tracking(-0.02),
-            title_width,
-            21.,
-        );
+        let (label, title_style) = assets.fit_line(name, font(23., 600, -0.02), title_width, 21.);
         draw.push(line(label, title_style, title_x, cy, title_width, fg));
         let mut secondary = fg;
         secondary[3] = 0.74;

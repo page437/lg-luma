@@ -53,12 +53,13 @@ fn advanced_row_opens_inside_luma_and_only_information_launches_lg_settings() {
     for section in Section::ALL {
         assert_eq!(d.menu.section(), Some(section));
         assert!(d.key(K::Right, false).is_none());
-        for (i, &item) in section.items().iter().enumerate() {
+        let mut found = 0;
+        for (i, &item) in d.menu.panel.as_ref().unwrap().items().iter().enumerate() {
             if !item.editable(&d.menu.values) {
                 assert!(!matches!(item, Item::Tv(..)), "sample missing {item:?}");
                 continue;
             }
-            assert_eq!(d.menu.panel.as_ref().unwrap().row, Some(i));
+            assert_eq!(d.menu.panel.as_ref().unwrap().row, Some(i + found));
             let before = d.switch_state(item);
             assert!(d.key(K::Return, true).is_none());
             assert_eq!(d.switch_state(item), before);
@@ -66,6 +67,14 @@ fn advanced_row_opens_inside_luma_and_only_information_launches_lg_settings() {
             if item == Item::OpenLg {
                 assert_eq!(section, Section::Info);
                 assert!(matches!(request, Some(Action::Tv(Command::Settings))));
+            } else if item == Item::OpenBluetooth {
+                assert_eq!(section, Section::Bluetooth);
+                assert!(matches!(request, Some(Action::Tv(Command::Bluetooth))));
+            } else if item == Item::Search {
+                // The found device appears above, and focus stays on Search.
+                assert!(request.is_none());
+                found = 1;
+                assert_eq!(d.menu.panel.as_ref().unwrap().item(), Some(Item::Search));
             } else if let Some(on) = before {
                 assert!(request.is_none());
                 assert_eq!(d.switch_state(item), Some(!on));
@@ -201,4 +210,66 @@ fn no_capabilities_leave_the_rail_usable_and_navigation_mirrors_in_hebrew() {
     assert_eq!(d.menu.panel.as_ref().unwrap().row, None);
     d.key(K::Right, false);
     assert!(d.menu.panel.is_none());
+}
+
+#[test]
+fn bluetooth_pairs_found_devices_and_asks_before_removing_one() {
+    let prefs = Preferences::default();
+    let mut d = open(&prefs);
+    d.menu.show(Some(Section::Bluetooth));
+    let devices = |d: &Dock<'_>| {
+        let panel = d.menu.panel.as_ref().unwrap();
+        let list = panel.status.devices.iter();
+        list.map(|d| (d.name.clone(), d.paired, d.connected))
+            .collect::<Vec<_>>()
+    };
+    let focus = |d: &mut Dock<'_>, name: &str| {
+        let panel = d.menu.panel.as_ref().unwrap();
+        let device = panel.status.devices.iter().position(|d| d.name == name);
+        let item = Item::Device(device.unwrap());
+        let row = panel.items().iter().position(|i| *i == item).unwrap();
+        d.menu.detail(row);
+        assert_eq!(d.menu.panel.as_ref().unwrap().item(), Some(item));
+    };
+    d.menu.bluetooth_activate(Item::Search);
+    assert_eq!(devices(&d).len(), 3);
+    assert_eq!(devices(&d)[0], ("Demo Headphones".into(), false, false));
+    focus(&mut d, "Demo Headphones");
+    assert!(d.advanced_activate().is_none());
+    assert_eq!(devices(&d)[0], ("Demo Headphones".into(), true, true));
+    assert!(d.menu.panel.as_ref().unwrap().draft.is_none());
+    // A paired device opens its choices with the harmless one first.
+    focus(&mut d, "Demo Controller");
+    assert!(d.advanced_activate().is_none());
+    assert_eq!(d.menu.panel.as_ref().unwrap().draft, Some(0));
+    assert!(d.advanced_activate().is_none());
+    assert_eq!(devices(&d)[2], ("Demo Controller".into(), true, false));
+    d.advanced_activate();
+    d.menu.advanced_step(2);
+    d.advanced_activate();
+    assert_eq!(devices(&d).len(), 3, "Cancel must not remove");
+    d.advanced_activate();
+    d.menu.advanced_step(1);
+    d.advanced_activate();
+    assert_eq!(devices(&d).len(), 2);
+    assert!(d.menu.panel.as_ref().unwrap().row.is_none());
+}
+
+#[test]
+fn bluetooth_status_keeps_focus_on_the_same_device() {
+    let prefs = Preferences::default();
+    let mut d = open(&prefs);
+    d.menu.show(Some(Section::Bluetooth));
+    let mut status = d.menu.panel.as_ref().unwrap().status.clone();
+    // Keyboard is the second row, below the connected controller.
+    d.menu.detail(1);
+    d.advanced_activate();
+    status.devices.swap(0, 1);
+    d.menu.show_status(status.clone());
+    let panel = d.menu.panel.as_ref().unwrap();
+    assert_eq!((panel.row, panel.draft), (Some(0), Some(0)));
+    status.devices.remove(1);
+    d.menu.show_status(status);
+    let panel = d.menu.panel.as_ref().unwrap();
+    assert_eq!((panel.row, panel.draft), (None, None));
 }

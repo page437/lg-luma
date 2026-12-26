@@ -31,7 +31,6 @@ pub struct Settings {
     /// Older paired pages omit this switch. Only explicit edits may change it.
     #[serde(default)]
     pub show_whats_new: Option<bool>,
-    pub update_notifications: Option<bool>,
     pub show_date: bool,
     pub date_format: DateFormat,
     /// The greeting's name; empty greets without one.
@@ -77,7 +76,6 @@ impl Settings {
             switcher_clock: Some(preferences.switcher_clock),
             ui_sounds: preferences.ui_sounds,
             show_whats_new: Some(preferences.show_whats_new),
-            update_notifications: Some(preferences.update_notifications),
             show_date: preferences.show_date,
             date_format: preferences.date_format,
             greeting_name: preferences.greeting_name.clone(),
@@ -335,11 +333,7 @@ pub enum WidgetChange {
 /// Live status for Settings › System and Settings › Remote.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct SystemStatus {
-    pub update_title: String,
-    pub update_detail: String,
-    pub update_action: String,
-    /// An update check, download or install is running.
-    pub update_busy: bool,
+    pub version: String,
     /// Apps and inputs are being read again.
     pub refreshing: bool,
     /// Whether LG lists Luma as a TV input.
@@ -383,6 +377,7 @@ pub fn switcher_options(language: crate::i18n::Language) -> Vec<(String, String)
         ("back", "back"),
         ("settings", "settings"),
         ("code_241", "inputs"),
+        ("tv", "TV"),
     ]
     .into_iter()
     .chain(SHORTCUT_OPTIONS[1..].iter().copied())
@@ -593,7 +588,6 @@ const LABELS: &[(&str, &str)] = &[
     ("system", "system"),
     ("whatsNew", "whatsNew"),
     ("whatsNewAutomatic", "whatsNewAutomatic"),
-    ("updateNotifications", "updateNotifications"),
     ("whatsNewPrevious", "whatsNewPrevious"),
     ("whatsNewNext", "whatsNewNext"),
     ("whatsNewFinish", "whatsNewFinish"),

@@ -117,6 +117,8 @@ fn every_shape_keeps_its_proportions_and_fits_the_screen() {
         }
     }
     assert_eq!(TileShape::Circle.radius(100.), 50.);
+    let lg = shaped(60, TileSize::Small, TileShape::Lg).grid();
+    assert!((lg.width - 111.).abs() < 0.5 && (lg.pitch_x - 126.).abs() < 0.5);
 }
 
 #[test]
@@ -185,5 +187,70 @@ fn order_follows_usage_or_the_alphabet_and_never_favorites() {
         state.preferences.app_sorting = AppSorting::Alphabetical;
         assert_eq!(titles(&state), ["Apple TV", "Chess", "Netflix", "Radio"]);
         assert!(state.favorite_ids().is_empty());
+    }
+}
+
+#[test]
+fn the_webos_skin_is_chosen_in_general_and_draws_no_glass() {
+    use crate::{
+        model::Skin,
+        state::{Effect, SKIN_SETTING, Subpage},
+    };
+    let mut state = state(30, TileSize::Small);
+    let assets = view::Assets {
+        root: Default::default(),
+        version: String::new(),
+        metrics: Default::default(),
+        artwork: crate::app_artwork::Service::new(false),
+    };
+    let glass = |state: &State| {
+        view::scene(state, &assets, time::OffsetDateTime::UNIX_EPOCH)
+            .draw
+            .iter()
+            .filter(|draw| matches!(draw, Draw::Glass(..)))
+            .count()
+    };
+    assert!(glass(&state) > 0);
+    state.open(2);
+    state.focus = Target::Setting(SKIN_SETTING);
+    let _ = state.activate();
+    assert_eq!(state.subpage, Some(Subpage::Skin));
+    assert_eq!(state.focus, Target::Choice(0));
+    state.focus = Target::Choice(1);
+    assert!(state.activate().contains(&Effect::Save));
+    assert_eq!(state.preferences.skin, Skin::Webos);
+    assert_eq!(state.focus, Target::Setting(SKIN_SETTING));
+    for section in 0..crate::state::SECTION_COUNT {
+        state.section = section;
+        assert_eq!(glass(&state), 0, "section {section}");
+    }
+    state.open(1);
+    assert_eq!(glass(&state), 0);
+}
+
+#[test]
+fn a_tile_edge_recolors_cards_without_adding_draws() {
+    use crate::model::TileEdge;
+    let mut state = shaped(40, TileSize::Small, TileShape::Rounded);
+    let assets = view::Assets {
+        root: Default::default(),
+        version: "test".into(),
+        metrics: Default::default(),
+        artwork: crate::app_artwork::Service::new(false),
+    };
+    let edge_scene = |state: &State| view::scene(state, &assets, time::OffsetDateTime::UNIX_EPOCH);
+    let plain = edge_scene(&state).draw.len();
+    for edge in &TileEdge::ALL[1..] {
+        state.preferences.tile_edge = *edge;
+        let draw = edge_scene(&state).draw;
+        assert_eq!(draw.len(), plain);
+        let edges = draw
+            .iter()
+            .filter(|draw| {
+                matches!(draw, Draw::Shape(_, _, width, color)
+                    if (1.1..=2.).contains(width) && color[3] > 0.4)
+            })
+            .count();
+        assert!(edges > 20, "{edge:?}: {edges}");
     }
 }

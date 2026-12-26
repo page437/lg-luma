@@ -1427,9 +1427,7 @@ impl Renderer {
         if self.vectors.contains_key(path) {
             return false;
         }
-        let mesh = vector::Mesh::load(Path::new(path))
-            .map_err(|error| eprintln!("{error}"))
-            .ok();
+        let mesh = load_mesh(path).map_err(|error| eprintln!("{error}")).ok();
         self.vectors.insert(path.into(), mesh);
         true
     }
@@ -1635,7 +1633,8 @@ impl Renderer {
         let rect = Rect::new(0., 0., rect.w, rect.h);
         // Preserve the view's optical-font choice even if quantization crosses
         // the 32px threshold. The choice is also part of the run cache key.
-        let font_id = style.weight + if style.size >= 32. { 1000 } else { 0 };
+        let lg = style.weight >= crate::lg_text::FIRST;
+        let font_id = style.weight + if style.size >= 32. && !lg { 1000 } else { 0 };
         let cjk_id = if style.weight >= 500 { 2500 } else { 2400 };
         let hangul_id = cjk_id + 1000;
         let hebrew_id = cjk_id + 2000;
@@ -1945,15 +1944,16 @@ impl Renderer {
         let scale = self.stats.viewport.scale;
         let started = Instant::now();
         let loaded = !self.vectors.contains_key(path);
-        let mesh = self.vectors.entry(path.into()).or_insert_with(|| {
-            match vector::Mesh::load(Path::new(path)) {
+        let mesh = self
+            .vectors
+            .entry(path.into())
+            .or_insert_with(|| match load_mesh(path) {
                 Ok(mesh) => Some(mesh),
                 Err(error) => {
                     eprintln!("{error}");
                     None
                 }
-            }
-        });
+            });
         if loaded {
             self.stats.vector_load_ms += started.elapsed().as_secs_f64() * 1000.;
         }
@@ -2995,7 +2995,19 @@ fn is_hangul(c: char) -> bool {
     )
 }
 
+/// Vector artwork from Luma's files, or an icon from the TV's own icon font.
+fn load_mesh(path: &str) -> Result<vector::Mesh, String> {
+    match path.strip_prefix(crate::lg_text::ICON_PREFIX) {
+        Some(name) => crate::lg_text::icon(name.trim_end_matches(".lvec"))
+            .and_then(|vertices| vector::Mesh::upload(1., 1., &vertices)),
+        None => vector::Mesh::load(Path::new(path)),
+    }
+}
+
 fn load_font(directory: &Path, id: u16) -> Result<Font, String> {
+    if id >= crate::lg_text::FIRST {
+        return crate::lg_text::load(id);
+    }
     let name = if id >= 4000 {
         format!("font-he-{}.ttf", id - 4000)
     } else if id >= 3000 {

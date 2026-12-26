@@ -1,7 +1,9 @@
 //! Privileged, bounded TV operations. Shared with Luma for its already-root Home process.
-//! Only a configured button mapper runs a persistent helper child.
+//! Only a configured button mapper and the gamepad watcher run a persistent helper child.
 pub mod capture;
+pub mod devices;
 pub mod files;
+pub mod gamepad;
 pub mod home;
 pub mod input;
 pub mod shortcut;

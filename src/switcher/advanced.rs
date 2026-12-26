@@ -3,7 +3,7 @@
 use super::{Action, Dock, Keycode, Preferences, Style, quick::Menu};
 use crate::platform::{
     quick::{Command, Control, Snapshot},
-    status::Status,
+    status::{MAX_DEVICES, Status},
 };
 
 #[cfg(test)]
@@ -56,6 +56,10 @@ pub(super) enum Item {
     Signal,
     Source,
     OpenLg,
+    /// A Bluetooth device, by its place in `Status::bluetooth`.
+    Device(usize),
+    Search,
+    OpenBluetooth,
 }
 
 impl Item {
@@ -74,7 +78,9 @@ impl Item {
             Self::Software => "advSoftware",
             Self::Signal => "advSignal",
             Self::Source => "advSource",
-            Self::OpenLg => "advOpenLg",
+            Self::OpenLg | Self::OpenBluetooth => "advOpenLg",
+            Self::Device(_) => "Bluetooth",
+            Self::Search => "btSearch",
         }
     }
 
@@ -85,7 +91,13 @@ impl Item {
     pub fn editable(self, values: &Snapshot) -> bool {
         match self {
             Self::Tv(c, _) => values.choices(c).len() > 1,
-            Self::Animation | Self::Clock | Self::Motion | Self::OpenLg => true,
+            Self::Animation
+            | Self::Clock
+            | Self::Motion
+            | Self::OpenLg
+            | Self::OpenBluetooth
+            | Self::Device(_)
+            | Self::Search => true,
             _ => false,
         }
     }
@@ -97,6 +109,7 @@ pub(super) enum Section {
     Picture,
     Sound,
     Network,
+    Bluetooth,
     Gaming,
     Color,
     Motion,
@@ -106,11 +119,26 @@ pub(super) enum Section {
     Info,
 }
 
+/// Every possible Bluetooth row. `Panel::items` shows the last ones: only devices that exist.
+const DEVICES: [Item; MAX_DEVICES + 2] = [
+    Item::Device(7),
+    Item::Device(6),
+    Item::Device(5),
+    Item::Device(4),
+    Item::Device(3),
+    Item::Device(2),
+    Item::Device(1),
+    Item::Device(0),
+    Item::Search,
+    Item::OpenBluetooth,
+];
+
 impl Section {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Picture,
         Self::Sound,
         Self::Network,
+        Self::Bluetooth,
         Self::Gaming,
         Self::Color,
         Self::Motion,
@@ -125,6 +153,7 @@ impl Section {
             Self::Picture => ("advPicture", "picture"),
             Self::Sound => ("advSound", "volume"),
             Self::Network => ("advNetwork", "wifi"),
+            Self::Bluetooth => ("Bluetooth", "bluetooth"),
             Self::Gaming => ("advGaming", "gaming"),
             Self::Color => ("advColor", "tone"),
             Self::Motion => ("advMotion", "frame-motion"),
@@ -169,6 +198,7 @@ impl Section {
                 Item::Dns,
                 Tv(WakeOnLan, "advWakeOnLan"),
             ],
+            Self::Bluetooth => &DEVICES,
             Self::Gaming => &[
                 Tv(Vrr, "advVrr"),
                 Tv(InputDelay, "advInputDelay"),
@@ -236,6 +266,7 @@ impl Section {
         let status = match self {
             Self::Info => Some(Status::info()),
             Self::Network => Some(Status::network()),
+            Self::Bluetooth => Some(Status::bluetooth(false)),
             _ => None,
         };
         let controls: Vec<_> = self.controls().collect();
@@ -258,8 +289,17 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    pub fn items(&self) -> &'static [Item] {
+        let items = self.section.items();
+        if self.section == Section::Bluetooth {
+            &items[MAX_DEVICES - self.status.devices.len().min(MAX_DEVICES)..]
+        } else {
+            items
+        }
+    }
+
     pub fn item(&self) -> Option<Item> {
-        self.section.items().get(self.row?).copied()
+        self.items().get(self.row?).copied()
     }
 }
 
@@ -290,14 +330,20 @@ impl Menu {
 
     pub fn detail(&mut self, index: usize) {
         if let Some(p) = &mut self.panel
-            && p.section
-                .items()
+            && p.items()
                 .get(index)
                 .is_some_and(|item| item.editable(&self.values))
         {
             p.row = Some(index);
             self.failed = false;
         }
+    }
+
+    /// The first category has the focus, not a setting inside it.
+    pub fn at_panel_top(&self) -> bool {
+        self.panel
+            .as_ref()
+            .is_some_and(|p| p.section == Section::ALL[0] && p.row.is_none() && p.draft.is_none())
     }
 
     pub fn advanced_step(&mut self, delta: isize) {
@@ -308,7 +354,7 @@ impl Menu {
         if let Some(index) = p.draft {
             self.draft(index.saturating_add_signed(delta));
         } else if let Some(row) = p.row {
-            let items = p.section.items();
+            let items = p.items();
             let mut i = row;
             while let Some(next) = i.checked_add_signed(delta).filter(|i| *i < items.len()) {
                 i = next;
@@ -332,6 +378,7 @@ impl Menu {
             Item::Tv(c, _) => self.values.choices(c).len(),
             Item::Animation => Style::ALL.len(),
             Item::Clock | Item::Motion => 2,
+            Item::Device(_) => super::bluetooth::CHOICES,
             _ => 0,
         }
     }
@@ -385,7 +432,6 @@ impl Dock<'_> {
         let p = self.menu.panel.as_mut()?;
         let Some(item) = p.item() else {
             p.row = p
-                .section
                 .items()
                 .iter()
                 .position(|item| item.editable(&self.menu.values));
@@ -393,6 +439,13 @@ impl Dock<'_> {
         };
         if item == Item::OpenLg {
             return Some(Action::Tv(Command::Settings));
+        }
+        if item == Item::OpenBluetooth {
+            return Some(Action::Tv(Command::Bluetooth));
+        }
+        if matches!(item, Item::Device(_) | Item::Search) {
+            self.menu.bluetooth_activate(item);
+            return None;
         }
         let index = if let Some(index) = p.draft.take() {
             index
@@ -427,6 +480,8 @@ impl Dock<'_> {
         use Keycode as K;
         let panel = self.menu.panel.as_ref()?;
         match key {
+            // Holding Up stops at the first category; a new press closes the panel.
+            K::Up if repeat && self.menu.at_panel_top() => {}
             K::Up => self.step(-1),
             K::Down => {
                 // A hold from Quick Settings stops at Picture. A new Down in
@@ -444,10 +499,11 @@ impl Dock<'_> {
                     self.step(if forward { step } else { -step });
                 } else if !repeat {
                     if !forward {
-                        self.back();
+                        self.step_out();
                     } else if panel.draft.is_none()
                         && panel.item().is_none_or(|item| {
-                            item != Item::OpenLg && self.switch_state(item).is_none()
+                            !matches!(item, Item::OpenLg | Item::OpenBluetooth | Item::Search)
+                                && self.switch_state(item).is_none()
                         })
                     {
                         return self.advanced_activate();

@@ -1,7 +1,8 @@
 //! Own only the exact tagged app action, never an app rule or a sequence.
 use serde_json::{Value, json};
 
-pub const DEFAULT: &str = "back_long";
+/// Only for a fresh setup; a saved shortcut always stays.
+pub const DEFAULT: &str = "tv_short";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
     Switcher,
@@ -38,7 +39,7 @@ pub fn valid(value: &str) -> bool {
     value == "off"
         || value.rsplit_once('_').is_some_and(|(button, gesture)| {
             (super::button(button)
-                || matches!(button, "settings" | "code_241")
+                || matches!(button, "settings" | "code_241" | "tv")
                 || (button == "back" && gesture != "short"))
                 && GESTURES.iter().any(|&(g, _)| g == gesture)
         })
@@ -149,8 +150,11 @@ fn quick_settings_and_switcher_can_share_a_button_but_never_a_gesture() {
 fn switcher_preserves_siblings_and_refuses_occupied_gestures() {
     let launch = json!({"function":"launch_app","inputs":{"app_id":crate::APP,"app_title":"Luma (remote shortcut)"}});
     let config = json!({"blue":launch,"back":{"double":[launch.clone()]}});
-    let first = Destination::Switcher.change(&config, DEFAULT).unwrap();
-    assert_eq!(Destination::Switcher.current(&first), DEFAULT);
+    let first = Destination::Switcher.change(&config, "back_long").unwrap();
+    assert_eq!(Destination::Switcher.current(&first), "back_long");
+    let fresh = Destination::Switcher.change(&json!({}), DEFAULT).unwrap();
+    assert_eq!(Destination::Switcher.current(&fresh), DEFAULT);
+    assert!(fresh["tv"]["short"].is_object());
     assert_eq!(
         first["back"]["long"]["inputs"]["params"],
         json!({"lumaSwitcher":true})
@@ -170,4 +174,5 @@ fn switcher_preserves_siblings_and_refuses_occupied_gestures() {
     assert!(!valid("back_short"));
     assert!(!valid("back_long extra"));
     assert!(valid("lg_channels_double"));
+    assert!(valid("tv_short") && valid("tv_long") && valid("tv_double"));
 }

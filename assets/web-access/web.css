@@ -1670,16 +1670,6 @@ select {
   }
 }
 
-.update-card {
-  gap: 6px;
-}
-.update-card .pill-button {
-  justify-self: start;
-  margin-top: 8px;
-}
-.update-card .muted {
-  font-size: 14px;
-}
 #mapper-listening {
   padding: 32px 24px;
   text-align: center;

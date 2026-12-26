@@ -57,6 +57,9 @@ pub const TV_INPUT_ROW: usize = 18;
 pub const SMOOTH_DRAWER_FADE_SETTING: usize = 19;
 pub const TILE_SIZE_SETTING: usize = 25;
 pub const TILE_SHAPE_SETTING: usize = 26;
+pub const TILE_EDGE_SETTING: usize = 28;
+/// General › Design.
+pub const SKIN_SETTING: usize = 27;
 pub const APPS_COLUMNS: usize = 6;
 
 /// Card geometry of the app grid.
@@ -134,10 +137,6 @@ pub enum Target {
     GuestWifiSsid,
     GuestWifiPassword,
     GuestWifiClearPassword,
-    InstallUpdate,
-    ConfirmUpdate,
-    CheckUpdates,
-    UpdateNotifications,
     WhatsNew,
     WhatsNewAutomatic,
     WhatsNewPage(usize),
@@ -267,9 +266,6 @@ pub enum Overlay {
         indicator_from: crate::whats_new::Indicators,
         confirming: bool,
     },
-    UpdateConfirmation {
-        version: String,
-    },
     MapperReset {
         index: usize,
     },
@@ -342,6 +338,8 @@ pub enum Subpage {
     AppDrawerStyle,
     TileSize,
     TileShape,
+    TileEdge,
+    Skin,
     AppDrawer,
     AppSwitcher,
     SwitcherStyle,
@@ -431,7 +429,6 @@ pub enum Effect {
     Shortcut(String),
     /// Read (`None`) or change Luma's TV input registration.
     TvInput(Option<bool>),
-    UpdateDownload(String),
 }
 
 pub const KEYS: [&str; 40] = [
@@ -472,9 +469,6 @@ pub struct State {
     pub uninstalling: Option<String>,
     pub notice: Option<(String, Instant)>,
     pub error: Option<String>,
-    pub available_update: Option<String>,
-    pub update_status: crate::update::Status,
-    pub update_check_requested: bool,
     /// Inventory loads that failed in a row while no apps were shown yet.
     pub inventory_failures: u32,
     pub dirty: bool,
@@ -496,11 +490,12 @@ pub struct State {
     /// Devices removed in Settings, for the main loop to revoke.
     pub forget_web_devices: Vec<Option<String>>,
     /// Luma update (Settings → System), driven by the update worker.
-    pub update: crate::update::InstallStatus,
     pub panel_started: Option<Instant>,
     pub weather: weather::Weather,
     pub keyboard_field: TextField,
     pub hardware_keyboard_connected: bool,
+    /// Shown in the top bar.
+    pub devices: Vec<crate::keyboard_devices::Device>,
     pub text_editor: crate::text_input::Editor,
     pub input_name: String,
     /// Only a save submitted during this visit to the TV picker can dismiss it.
@@ -557,9 +552,6 @@ impl State {
             uninstalling: None,
             notice: None,
             error: None,
-            available_update: None,
-            update_status: crate::update::Status::Unchecked,
-            update_check_requested: false,
             inventory_failures: 0,
             dirty: true,
             pointer: false,
@@ -575,7 +567,6 @@ impl State {
             web_devices: vec![],
             forget_web_devices: vec![],
             tv_remote: crate::tv_remote::Status::default(),
-            update: crate::update::InstallStatus::default(),
             panel_started: None,
             weather: weather::Weather::default(),
             markets: crate::markets::Markets::default(),
@@ -589,6 +580,7 @@ impl State {
                 .collect(),
             keyboard_field: TextField::Location,
             hardware_keyboard_connected: false,
+            devices: Vec::new(),
             text_editor: crate::text_input::Editor::default(),
             input_name: String::new(),
             saving_shortcut: false,
@@ -656,81 +648,6 @@ impl State {
 
     pub fn notify(&mut self, text: impl Into<String>) {
         self.notice = Some((text.into(), Instant::now()));
-        self.dirty = true;
-    }
-
-    pub fn update_target(&self) -> Target {
-        if self.available_update.is_some() {
-            Target::InstallUpdate
-        } else {
-            Target::CheckUpdates
-        }
-    }
-
-    pub fn update_response(&mut self, result: Result<Option<String>, String>) {
-        match result {
-            Ok(latest) => {
-                let announce = latest.is_some() && latest != self.available_update;
-                self.available_update = latest;
-                self.update_status = crate::update::Status::Checked;
-                if announce && self.preferences.update_notifications {
-                    self.notify(self.preferences.language.t("updateAvailable"));
-                }
-            }
-            Err(error) => {
-                eprintln!("Luma update check: {error}");
-                self.update_status = crate::update::Status::Failed;
-            }
-        }
-        if matches!(self.focus, Target::CheckUpdates | Target::InstallUpdate) {
-            let target = self.update_target();
-            if self.focus != target {
-                self.focus = target;
-                self.pressed = None;
-            }
-        }
-        self.dirty = true;
-    }
-
-    pub fn update_busy(&self) -> bool {
-        self.update_status == crate::update::Status::Checking
-            || matches!(
-                self.update,
-                crate::update::InstallStatus::Downloading(_)
-                    | crate::update::InstallStatus::Installing(_)
-            )
-    }
-
-    pub fn install_response(&mut self, response: crate::update::Response) {
-        use crate::update::{InstallStatus, Response};
-        match response {
-            Response::Progress(percent) => self.update = InstallStatus::Downloading(percent),
-            Response::Installing(version) => {
-                self.update = InstallStatus::Installing(version);
-                self.notify(self.preferences.language.t("updateRestart"));
-            }
-            Response::Finished(result) => {
-                self.available_update = None;
-                match result {
-                    Ok(()) => {
-                        self.update = InstallStatus::Idle;
-                        // This process may still run the old executable. Recheck rather
-                        // than claim that its in-memory version was replaced.
-                        self.update_status = crate::update::Status::Unchecked;
-                    }
-                    Err(error) => {
-                        eprintln!("Luma update: {error}");
-                        self.update = InstallStatus::Failed(error);
-                        self.update_status = crate::update::Status::Failed;
-                        self.notify(self.preferences.language.t("updateError"));
-                    }
-                }
-                if self.focus == Target::InstallUpdate {
-                    self.focus = Target::CheckUpdates;
-                    self.pressed = None;
-                }
-            }
-        }
         self.dirty = true;
     }
 
@@ -1145,15 +1062,27 @@ impl State {
             TileSize::Small => (10, 22., 17.),
             TileSize::Tiny => (12, 20., 15.),
         };
+        // LG writes app names in 21 px; the narrower small cards need a little less.
+        let name_size = if self.preferences.skin == crate::model::Skin::Webos {
+            f32::min(name_size + 2., 21.)
+        } else {
+            name_size
+        };
         // Taller cards get narrower, so a page still shows about as many apps.
         let shape = self.preferences.tile_shape;
         let columns = columns
             + match shape {
                 TileShape::Wide | TileShape::Oval => 0,
                 TileShape::Square | TileShape::Rounded | TileShape::Circle => 2,
-                TileShape::Portrait => 4,
+                TileShape::Portrait | TileShape::Lg => 4,
             };
         let strip = HOME_STRIP_RIGHT - HOME_STRIP_LEFT;
+        // LG Home's spacing follows its tile size; small cards then have its exact 111 px.
+        let gap = if shape == TileShape::Lg {
+            strip / (columns as f32 * 111. / 15. + (columns - 1) as f32)
+        } else {
+            gap
+        };
         let width = (strip - gap * (columns - 1) as f32) / columns as f32;
         let height = width * shape.aspect();
         let name_top = 9.;
@@ -1924,18 +1853,6 @@ impl State {
                 self.dirty = true;
                 vec![Effect::TvInput(None)]
             }
-            "update" if !self.update_busy() => {
-                if let Some(version) = self.available_update.clone() {
-                    self.update = crate::update::InstallStatus::Downloading(0);
-                    vec![Effect::UpdateDownload(version)]
-                } else {
-                    self.update = crate::update::InstallStatus::Idle;
-                    self.update_status = crate::update::Status::Checking;
-                    self.update_check_requested = true;
-                    self.dirty = true;
-                    vec![]
-                }
-            }
             _ => vec![],
         }
     }
@@ -2064,7 +1981,7 @@ impl State {
                 .map_or(Target::Sidebar(APPS_SECTION), |app| {
                     Target::App(app.id.clone())
                 }),
-            SYSTEM_SECTION => self.update_target(),
+            SYSTEM_SECTION => Target::WhatsNew,
             REMOTE_SECTION if self.remote_shortcuts_focusable() => {
                 Target::Setting(REMOTE_SHORTCUT_ROW)
             }
@@ -2178,10 +2095,15 @@ impl State {
                 self.subpage = Some(Subpage::AppDrawer);
                 Target::Setting(TILE_SHAPE_SETTING)
             }
+            Some(Subpage::TileEdge) => {
+                self.subpage = Some(Subpage::AppDrawer);
+                Target::Setting(TILE_EDGE_SETTING)
+            }
             Some(Subpage::TileSize) => {
                 self.subpage = Some(Subpage::AppDrawer);
                 Target::Setting(TILE_SIZE_SETTING)
             }
+            Some(Subpage::Skin) => Target::Setting(SKIN_SETTING),
             Some(Subpage::WebAccess) => Target::Setting(WEB_ACCESS_SETTING),
             Some(Subpage::GuestWifi) => Target::GuestWifiSettings,
             Some(Subpage::AppDrawer) => Target::Setting(13),
@@ -2930,6 +2852,8 @@ impl State {
                     Some(Subpage::SwitcherStyle) => crate::model::SwitcherStyle::ALL.len(),
                     Some(Subpage::TileSize) => crate::model::TileSize::ALL.len(),
                     Some(Subpage::TileShape) => crate::model::TileShape::ALL.len(),
+                    Some(Subpage::TileEdge) => crate::model::TileEdge::ALL.len(),
+                    Some(Subpage::Skin) => crate::model::Skin::ALL.len(),
                     Some(Subpage::WeatherIcons) => crate::model::WeatherIconStyle::ALL.len(),
                     Some(Subpage::InputIcons(_)) => crate::model::INPUT_ICONS.len() + 1,
                     Some(Subpage::RemoteShortcut) => crate::web_settings::SHORTCUT_OPTIONS.len(),
@@ -3057,6 +2981,7 @@ impl State {
                         | 13
                         | 15
                         | APP_SWITCHER_SETTING
+                        | SKIN_SETTING
                         | WEB_ACCESS_SETTING
                         | REMOTE_SHORTCUT_ROW
                 ) | Target::MoveWidget(_)
@@ -3094,28 +3019,10 @@ impl State {
                 self.focus(Target::SettingsMenu, controls);
                 return vec![];
             }
-            if self.focus == Target::UpdateNotifications {
-                let target = match direction {
-                    Direction::Left => self.update_target(),
-                    Direction::Right => return vec![],
-                    Direction::Up => Target::SettingsMenu,
-                    Direction::Down => Target::WhatsNew,
-                };
-                self.focus(target, controls);
-                return vec![];
-            }
-            if matches!(self.focus, Target::CheckUpdates | Target::InstallUpdate)
-                && matches!(direction, Direction::Right)
-            {
-                self.focus(Target::UpdateNotifications, controls);
-                return vec![];
-            }
-            if (matches!(
-                self.focus,
-                Target::Setting(1) | Target::CheckUpdates | Target::InstallUpdate
-            ) || (self.section == CONTROL_CENTER_SECTION
-                && self.subpage.is_none()
-                && self.focus == Target::Setting(WEB_ACCESS_SETTING))
+            if (matches!(self.focus, Target::Setting(1) | Target::WhatsNew)
+                || (self.section == CONTROL_CENTER_SECTION
+                    && self.subpage.is_none()
+                    && self.focus == Target::Setting(WEB_ACCESS_SETTING))
                 || self.focus == Target::GuestWifiToggle)
                 && matches!(direction, Direction::Up)
             {
@@ -4406,9 +4313,6 @@ impl State {
             preferences.switcher_clock = enabled;
         }
         preferences.ui_sounds = settings.ui_sounds;
-        if let Some(enabled) = settings.update_notifications {
-            preferences.update_notifications = enabled;
-        }
         if let Some(show) = settings.show_whats_new {
             preferences.show_whats_new = show;
         }
@@ -5127,50 +5031,6 @@ impl State {
                 self.scroll = 0.;
                 self.panel_started = None;
             }
-            Target::UpdateNotifications => {
-                self.preferences.update_notifications = !self.preferences.update_notifications;
-                return vec![Effect::Save];
-            }
-            Target::InstallUpdate => {
-                if !self.update_busy()
-                    && let Some(version) = &self.available_update
-                {
-                    let version = version.clone();
-                    if crate::update::requires_home_chooser_confirmation(
-                        env!("CARGO_PKG_VERSION"),
-                        &version,
-                    ) {
-                        self.overlay = Some(Overlay::UpdateConfirmation { version });
-                        self.focus = Target::CloseDialog;
-                        self.pressed = None;
-                        self.panel_started = None;
-                        return vec![];
-                    }
-                    self.update = crate::update::InstallStatus::Downloading(0);
-                    return vec![Effect::UpdateDownload(version)];
-                }
-            }
-            Target::ConfirmUpdate => {
-                if !self.update_busy()
-                    && let Some(Overlay::UpdateConfirmation { version }) = &self.overlay
-                    && self.available_update.as_ref() == Some(version)
-                {
-                    let version = version.clone();
-                    self.overlay = None;
-                    self.focus = Target::InstallUpdate;
-                    self.pressed = None;
-                    self.update = crate::update::InstallStatus::Downloading(0);
-                    return vec![Effect::UpdateDownload(version)];
-                }
-            }
-            Target::CheckUpdates => {
-                if !self.update_busy() {
-                    self.update = crate::update::InstallStatus::Idle;
-                    self.update_status = crate::update::Status::Checking;
-                    self.update_check_requested = true;
-                    self.dirty = true;
-                }
-            }
             Target::Tile(_) => self.options(),
             Target::TileTest(id) => {
                 if matches!(&self.overlay, Some(Overlay::Options { id: current, restore: Target::Tile(_), .. }) if current == &id)
@@ -5293,12 +5153,36 @@ impl State {
                         self.panel_started = (!self.preferences.reduced_motion).then(Instant::now);
                         return vec![];
                     }
+                    SKIN_SETTING => {
+                        self.subpage = Some(Subpage::Skin);
+                        self.focus = Target::Choice(
+                            crate::model::Skin::ALL
+                                .iter()
+                                .position(|skin| *skin == self.preferences.skin)
+                                .unwrap_or(0),
+                        );
+                        self.scroll = 0.;
+                        self.animate_panel();
+                        return vec![];
+                    }
                     TILE_SHAPE_SETTING => {
                         self.subpage = Some(Subpage::TileShape);
                         self.focus = Target::Choice(
                             crate::model::TileShape::ALL
                                 .iter()
                                 .position(|shape| *shape == self.preferences.tile_shape)
+                                .unwrap_or(0),
+                        );
+                        self.scroll = 0.;
+                        self.animate_panel();
+                        return vec![];
+                    }
+                    TILE_EDGE_SETTING => {
+                        self.subpage = Some(Subpage::TileEdge);
+                        self.focus = Target::Choice(
+                            crate::model::TileEdge::ALL
+                                .iter()
+                                .position(|edge| *edge == self.preferences.tile_edge)
                                 .unwrap_or(0),
                         );
                         self.scroll = 0.;
@@ -5509,11 +5393,23 @@ impl State {
                         self.preferences.app_drawer_style =
                             crate::model::AppDrawerStyle::ALL[index.min(1)];
                     }
+                    Some(Subpage::Skin) => {
+                        let Some(&skin) = crate::model::Skin::ALL.get(index) else {
+                            return vec![];
+                        };
+                        self.preferences.skin = skin;
+                    }
                     Some(Subpage::TileShape) => {
                         let Some(&shape) = crate::model::TileShape::ALL.get(index) else {
                             return vec![];
                         };
                         self.preferences.tile_shape = shape;
+                    }
+                    Some(Subpage::TileEdge) => {
+                        let Some(&edge) = crate::model::TileEdge::ALL.get(index) else {
+                            return vec![];
+                        };
+                        self.preferences.tile_edge = edge;
                     }
                     Some(Subpage::TileSize) => {
                         let Some(&size) = crate::model::TileSize::ALL.get(index) else {
@@ -5839,12 +5735,6 @@ impl State {
             if let Overlay::MapperReset { index } = overlay {
                 self.focus = Target::Choice(index);
                 self.pressed = None;
-                return vec![];
-            }
-            if matches!(overlay, Overlay::UpdateConfirmation { .. }) {
-                self.focus = Target::InstallUpdate;
-                self.pressed = None;
-                self.reconcile_focus();
                 return vec![];
             }
             if let Overlay::WidgetCatalog {

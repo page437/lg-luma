@@ -227,7 +227,7 @@ fn ui_sounds_default_off_and_toggle_without_moving_controls() {
         let mut state = ready();
         state.open(2);
         state.navigate(Direction::Right);
-        for _ in 0..2 {
+        for _ in 0..3 {
             state.navigate(Direction::Down);
         }
         assert_eq!(state.focus, Target::Setting(11));
@@ -352,7 +352,15 @@ fn general_settings_follow_the_visible_order_for_remote_navigation() {
     let mut state = ready();
     state.open(2);
     state.navigate(Direction::Right);
-    for index in [1, 4, 11, 13, crate::state::APP_SWITCHER_SETTING, 2] {
+    for index in [
+        1,
+        4,
+        crate::state::SKIN_SETTING,
+        11,
+        13,
+        crate::state::APP_SWITCHER_SETTING,
+        2,
+    ] {
         assert_eq!(state.focus, Target::Setting(index));
         state.navigate(Direction::Down);
     }
@@ -628,9 +636,6 @@ fn home_relaunch_dismisses_overlays_without_cancelling_mutations() {
         },
         Overlay::WallpaperUpload,
         Overlay::MapperReset { index: 6 },
-        Overlay::UpdateConfirmation {
-            version: "4.0.0".into(),
-        },
         Overlay::BackgroundOptions {
             id: "dunes".into(),
             restore: Target::Sidebar(1),
@@ -1638,34 +1643,6 @@ fn time_format_selects_seconds_without_changing_the_hour_format() {
 }
 
 #[test]
-fn system_version_is_inside_the_update_status_card_without_a_separate_row() {
-    let mut state = ready();
-    state.open(2);
-    state.section = crate::state::SYSTEM_SECTION;
-    state.panel_started = None;
-    let system = scene(&state);
-    assert!(system.draw.iter().any(|draw| matches!(
-        draw,
-        crate::renderer::Draw::Glass(rect, _, color)
-            if rect.x == SETTINGS_X && rect.y == 164.8 && rect.w == SETTINGS_WIDTH && rect.h == 220. && color[3] == 0.96
-    )));
-    assert!(system.draw.iter().any(|draw| matches!(
-        draw,
-        crate::renderer::Draw::Text(label, _, style, color, _)
-            if label == "Current version: test" && style.size == 20.8 && style.weight == 450 && color[3] == 0.73
-    )));
-    assert_eq!(
-        state.hit_test(&system.controls, SETTINGS_X + 24., 200.),
-        None
-    );
-    state.focus = Target::Sidebar(crate::state::SYSTEM_SECTION);
-    state.direction(Direction::Right, &system.controls);
-    assert_eq!(state.focus, Target::CheckUpdates);
-    state.navigate(Direction::Up);
-    assert_eq!(state.focus, Target::SettingsMenu);
-}
-
-#[test]
 fn system_category_owns_refresh_and_quit_and_restores_sidebar_focus() {
     let mut state = ready();
     state.open(2);
@@ -1682,8 +1659,6 @@ fn system_category_owns_refresh_and_quit_and_restores_sidebar_focus() {
     assert_eq!(state.focus, Target::Sidebar(crate::state::SYSTEM_SECTION));
     assert_eq!(state.section, crate::state::SYSTEM_SECTION);
     state.navigate(Direction::Right);
-    assert_eq!(state.focus, Target::CheckUpdates);
-    state.navigate(Direction::Down);
     assert_eq!(state.focus, Target::WhatsNew);
     state.navigate(Direction::Down);
     assert_eq!(state.focus, Target::WhatsNewAutomatic);
@@ -3679,323 +3654,6 @@ fn date_formats_preserve_localized_default_and_pad_numeric_dates() {
 }
 
 #[test]
-fn update_card_shows_both_versions_and_explicitly_starts_installation() {
-    use crate::{i18n::Language, renderer::Draw};
-    for language in Language::ALL {
-        let mut state = ready();
-        state.preferences.language = language;
-        state.open(2);
-        state.section = crate::state::SYSTEM_SECTION;
-        assert!(!state.has_control(&Target::InstallUpdate));
-        state.available_update = Some("3.99.0".into());
-        let rendered = ltr_scene(&state);
-        for label in [
-            language.t("updateAvailable").to_owned(),
-            language.format("installUpdate", &[("version", "3.99.0")]),
-            language.format(
-                "updateVersions",
-                &[("current", "test"), ("latest", "3.99.0")],
-            ),
-        ] {
-            assert!(
-                rendered
-                    .draw
-                    .iter()
-                    .any(|draw| matches!(draw, Draw::Text(text, ..) if text == &label))
-            );
-        }
-        state.focus = Target::Sidebar(crate::state::SYSTEM_SECTION);
-        state.direction(inward(&state), &rendered.controls);
-        assert_eq!(state.focus, Target::InstallUpdate);
-        assert_eq!(
-            state.activate(),
-            vec![Effect::UpdateDownload("3.99.0".into())]
-        );
-        let button = rendered.require_control(&Target::InstallUpdate);
-        let (x, y) = button.rect.center();
-        assert_eq!(
-            state.hit_test(&rendered.controls, x, y),
-            Some(Target::InstallUpdate)
-        );
-        state.direction(Direction::Down, &rendered.controls);
-        assert_eq!(state.focus, Target::WhatsNew);
-        state.direction(Direction::Down, &rendered.controls);
-        assert_eq!(state.focus, Target::WhatsNewAutomatic);
-        state.direction(Direction::Down, &rendered.controls);
-        assert_eq!(state.focus, Target::Setting(7)); // Text rendering precedes maintenance actions.
-        state.direction(Direction::Down, &rendered.controls);
-        assert_eq!(state.focus, Target::Setting(3)); // Refresh apps & inputs.
-        state.focus = Target::InstallUpdate;
-        let outward = if state.layout_rtl() {
-            Direction::Right
-        } else {
-            Direction::Left
-        };
-        state.direction(outward, &rendered.controls);
-        assert_eq!(state.focus, Target::Sidebar(crate::state::SYSTEM_SECTION));
-    }
-}
-
-#[test]
-fn update_notifications_default_on_and_persist_paired_edits() {
-    let mut state = ready();
-    state.preferences = serde_json::from_value(json!({})).unwrap();
-    let mut settings = crate::web_settings::Settings::of(&state.preferences);
-    assert_eq!(settings.update_notifications, Some(true));
-    settings.update_notifications = Some(false);
-    assert_eq!(state.apply_web_settings(settings), [Effect::Save]);
-    let saved = serde_json::to_value(&state.preferences).unwrap();
-    let loaded: Preferences = serde_json::from_value(saved).unwrap();
-    assert!(!loaded.update_notifications);
-    assert!(loaded.show_whats_new);
-}
-
-#[test]
-fn update_notifications_can_be_muted_without_hiding_updates() {
-    for language in crate::i18n::Language::ALL {
-        let mut state = ready();
-        state.preferences.language = language;
-        state.open(2);
-        state.section = crate::state::SYSTEM_SECTION;
-        state.focus = Target::CheckUpdates;
-        let rendered = scene(&state);
-        state.direction(inward(&state), &rendered.controls);
-        assert_eq!(state.focus, Target::UpdateNotifications);
-        let (x, y) = rendered.require_control(&state.focus).rect.center();
-        assert_eq!(
-            state.hit_test(&rendered.controls, x, y),
-            Some(Target::UpdateNotifications)
-        );
-        assert_eq!(state.activate(), vec![Effect::Save]);
-        assert!(!state.preferences.update_notifications);
-        state.notice = None;
-        state.update_response(Ok(Some("9.0.0".into())));
-        assert!(state.notice.is_none());
-        assert_eq!(state.update_target(), Target::InstallUpdate);
-        assert_eq!(state.focus, Target::UpdateNotifications);
-        state.activate();
-        state.update_response(Ok(Some("9.0.1".into())));
-        assert_eq!(
-            state.notice.as_ref().unwrap().0,
-            language.t("updateAvailable")
-        );
-        let rendered = scene(&state);
-        state.direction(Direction::Down, &rendered.controls);
-        assert_eq!(state.focus, Target::WhatsNew);
-    }
-}
-
-#[test]
-fn update_card_keeps_status_surface_and_separate_actions() {
-    use crate::renderer::Draw;
-    for available in [false, true] {
-        for focused in [false, true] {
-            let mut state = ready();
-            state.open(2);
-            state.section = crate::state::SYSTEM_SECTION;
-            state.available_update = available.then(|| "9.0.0".into());
-            let target = if available {
-                Target::InstallUpdate
-            } else {
-                Target::CheckUpdates
-            };
-            state.focus = if focused {
-                target.clone()
-            } else {
-                Target::Sidebar(crate::state::SYSTEM_SECTION)
-            };
-            let rendered = scene(&state);
-            let control = rendered.require_control(&target);
-            let bell = rendered.require_control(&Target::UpdateNotifications).rect;
-            let card = crate::state::Rect::settings_row(164.8, 220.);
-            assert_eq!(
-                (control.rect.x, control.rect.y, control.rect.h),
-                (card.x + 24., card.y + 132., 64.)
-            );
-            assert_eq!(control.rect.x + control.rect.w + 16., bell.x);
-            assert_eq!(bell.x + bell.w, card.x + card.w - 24.);
-            assert!(bell.w < 320.);
-            let replay = rendered.require_control(&Target::WhatsNew).rect;
-            let automatic = rendered.require_control(&Target::WhatsNewAutomatic).rect;
-            assert!(replay.y > card.y + card.h);
-            assert!(automatic.y > replay.y + replay.h);
-            let surfaces: Vec<_> = rendered
-                .draw
-                .iter()
-                .filter_map(|draw| match draw {
-                    Draw::Glass(rect, _, color) | Draw::Shape(rect, _, 0., color)
-                        if card.contains(rect.x, rect.y) =>
-                    {
-                        Some((rect, color))
-                    }
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(
-                surfaces.len(),
-                3,
-                "the status card and both actions retain separate surfaces"
-            );
-            assert_eq!(surfaces[0].0.h, 220.);
-            assert_eq!(surfaces[0].1[3], 0.96);
-            assert_eq!(surfaces[1].0.h, control.rect.h);
-            assert_eq!(surfaces[1].1[3], if focused { 1. } else { 0.96 });
-            for (x, y) in [
-                (card.x + 10., card.y + 10.),
-                card.center(),
-                (card.x + card.w - 10., card.y + card.h - 10.),
-            ] {
-                assert_eq!(state.hit_test(&rendered.controls, x, y), None);
-            }
-            let (x, y) = control.rect.center();
-            assert_eq!(state.hit_test(&rendered.controls, x, y), Some(target));
-        }
-    }
-}
-
-#[test]
-fn v4_upgrade_defaults_to_close_and_requires_explicit_confirmation() {
-    use crate::{i18n::Language, renderer::Draw, update::InstallStatus};
-    for language in Language::ALL {
-        let mut state = ready();
-        state.preferences.language = language;
-        state.open(2);
-        state.section = crate::state::SYSTEM_SECTION;
-        state.available_update = Some("4.0.0".into());
-        state.focus = Target::InstallUpdate;
-        assert!(state.activate().is_empty());
-        assert_eq!(state.update, InstallStatus::Idle);
-        assert_eq!(state.focus, Target::CloseDialog);
-        let modal = scene(&state);
-        assert!(modal.modal.is_some());
-        assert_eq!(modal.controls.len(), 2);
-        assert_eq!(modal.controls[0].target, Target::CloseDialog);
-        assert_eq!(modal.controls[1].target, Target::ConfirmUpdate);
-        for direction in [
-            Direction::Up,
-            Direction::Left,
-            Direction::Down,
-            Direction::Right,
-        ] {
-            state.direction(direction, &modal.controls);
-            assert!(matches!(
-                state.focus,
-                Target::CloseDialog | Target::ConfirmUpdate
-            ));
-        }
-        state.focus = Target::CloseDialog;
-        for key in [
-            "homeChooserUpgradeDefault",
-            "homeChooserUpgradeDisable",
-            "homeChooserUpgradeInstall",
-            "homeChooserUpgradeSelect",
-        ] {
-            assert!(
-                modal
-                    .draw
-                    .iter()
-                    .any(|draw| matches!(draw, Draw::Text(value, ..) if value == language.t(key)))
-            );
-        }
-        assert!(
-            state.activate().is_empty(),
-            "a second OK closes, never installs"
-        );
-        assert!(state.overlay.is_none());
-        assert_eq!(state.focus, Target::InstallUpdate);
-        assert_eq!(state.update, InstallStatus::Idle);
-        assert!(state.activate().is_empty());
-        assert!(state.back().is_empty());
-        assert_eq!(state.focus, Target::InstallUpdate);
-        assert!(state.activate().is_empty());
-        state.navigate(inward(&state));
-        assert_eq!(state.focus, Target::ConfirmUpdate);
-        assert_eq!(
-            state.activate(),
-            vec![Effect::UpdateDownload("4.0.0".into())]
-        );
-        assert!(state.overlay.is_none());
-        assert_eq!(state.update, InstallStatus::Downloading(0));
-        assert!(state.activate().is_empty());
-    }
-}
-
-#[test]
-fn upgrade_confirmation_cannot_install_without_a_matching_pending_version() {
-    let mut state = ready();
-    state.available_update = Some("4.0.0".into());
-    state.focus = Target::ConfirmUpdate;
-    assert!(state.activate().is_empty());
-    state.overlay = Some(Overlay::UpdateConfirmation {
-        version: "4.0.0".into(),
-    });
-    state.available_update = Some("4.0.1".into());
-    assert!(state.activate().is_empty());
-    assert_eq!(state.update, crate::update::InstallStatus::Idle);
-}
-
-#[test]
-fn pointer_upgrade_confirmation_requires_the_explicit_confirm_button() {
-    let mut state = ready();
-    state.open(2);
-    state.section = crate::state::SYSTEM_SECTION;
-    state.available_update = Some("4.0.1".into());
-    state.focus = Target::InstallUpdate;
-    assert!(state.activate().is_empty());
-    let modal = scene(&state);
-    assert!(state.hit_test(&modal.controls, 10., 10.).is_none());
-    for target in [Target::CloseDialog, Target::ConfirmUpdate] {
-        let button = modal.require_control(&target);
-        let (x, y) = button.rect.center();
-        assert_eq!(state.hit_test(&modal.controls, x, y), Some(target.clone()));
-        state.pointer = true;
-        state.focus(target.clone(), &modal.controls);
-        assert_eq!(state.focus, target);
-    }
-    assert_eq!(
-        state.activate(),
-        vec![Effect::UpdateDownload("4.0.1".into())]
-    );
-}
-
-#[test]
-fn update_status_card_only_claims_latest_after_success_and_allows_single_flight_retry() {
-    use crate::{renderer::Draw, update::Status};
-    let mut state = ready();
-    state.open(2);
-    state.section = crate::state::SYSTEM_SECTION;
-    state.focus = Target::CheckUpdates;
-    assert_eq!(state.update_status, Status::Unchecked);
-    assert!(!scene(&state).draw.iter().any(|draw| matches!(draw,
-        Draw::Text(label, ..) if label == state.preferences.language.t("latestVersionInstalled")
-    )));
-    assert!(state.activate().is_empty());
-    assert_eq!(state.update_status, Status::Checking);
-    assert!(std::mem::take(&mut state.update_check_requested));
-    state.activate();
-    assert!(!state.update_check_requested);
-    state.update_response(Err("offline".into()));
-    assert_eq!(state.update_status, Status::Failed);
-    assert!(!scene(&state).draw.iter().any(|draw| matches!(draw,
-        Draw::Text(label, ..) if label == state.preferences.language.t("latestVersionInstalled")
-    )));
-    state.activate();
-    assert!(std::mem::take(&mut state.update_check_requested));
-    state.update_response(Ok(None));
-    assert_eq!(state.update_status, Status::Checked);
-    for key in ["latestVersionInstalled", "checkAgain"] {
-        assert!(scene(&state).draw.iter().any(|draw| matches!(draw,
-            Draw::Text(label, ..) if label == state.preferences.language.t(key)
-        )));
-    }
-    state.activate();
-    state.update_response(Ok(Some("9.0.0".into())));
-    assert_eq!(state.focus, Target::InstallUpdate);
-    state.update_response(Err("offline".into()));
-    assert_eq!(state.available_update.as_deref(), Some("9.0.0"));
-}
-
-#[test]
 fn shortcut_widget_requires_activation_and_never_enters_apps() {
     let tile = crate::model::CustomTile {
         id: "custom.lamp".into(),
@@ -4234,74 +3892,6 @@ fn endpoint_widgets_preserve_visibility_and_placement_across_edits() {
     state.preferences.sanitize();
     assert!(!state.preferences.has_widget(Shortcut(0)));
     assert_eq!(state.preferences.shortcut(0).unwrap().title, "Garage");
-}
-
-#[test]
-fn update_card_shows_progress_restores_retry_and_ignores_presses_while_busy() {
-    use crate::update::{InstallStatus, Response, Status};
-    let mut state = ready();
-    state.open(2);
-    state.section = crate::state::SYSTEM_SECTION;
-    state.focus = Target::CheckUpdates;
-    assert!(state.activate().is_empty());
-    assert_eq!(state.update_status, Status::Checking);
-    assert!(
-        state.activate().is_empty(),
-        "no second check while one runs"
-    );
-    state.update_response(Ok(Some("3.99.9".into())));
-    assert!(scene(&state).draw.iter().any(|draw| {
-        matches!(draw, crate::renderer::Draw::Text(text, ..) if text == "Install 3.99.9")
-    }));
-    let initial = scene(&state);
-    assert!(
-        !initial
-            .controls
-            .iter()
-            .any(|control| control.target == Target::Setting(8))
-    );
-    assert_eq!(
-        state.activate(),
-        vec![Effect::UpdateDownload("3.99.9".into())]
-    );
-    assert_eq!(state.update, InstallStatus::Downloading(0));
-    assert!(state.activate().is_empty());
-    state.install_response(Response::Progress(45));
-    assert!(scene(&state).draw.iter().any(|draw| {
-        matches!(draw, crate::renderer::Draw::Text(text, ..) if text == "Downloading 45 %")
-    }));
-    let geometry = |items: Vec<crate::state::Control>| {
-        items
-            .into_iter()
-            .map(|item| {
-                (
-                    item.target,
-                    item.rect.x,
-                    item.rect.y,
-                    item.rect.w,
-                    item.rect.h,
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        geometry(controls(&state)),
-        geometry(initial.controls),
-        "progress must not move hit targets"
-    );
-    state.install_response(Response::Installing("3.99.9".into()));
-    assert!(state.activate().is_empty());
-    state.pressed = Some(Target::InstallUpdate);
-    state.install_response(Response::Finished(Err("disk full".into())));
-    assert_eq!(state.focus, Target::CheckUpdates);
-    assert!(state.pressed.is_none());
-    assert!(state.available_update.is_none());
-    assert!(!state.update_busy());
-    state.activate();
-    assert_eq!(state.update_status, Status::Checking);
-    assert_eq!(state.update, InstallStatus::Idle);
-    state.install_response(Response::Finished(Ok(())));
-    assert_eq!(state.update_status, Status::Unchecked);
 }
 
 #[test]
@@ -5829,7 +5419,7 @@ fn switcher_binding_round_trips_between_remote_editors() {
     complete(&mut s, &mut preview, false);
     assert_eq!(s.activate(), vec![Effect::ButtonMapper(false)]);
     complete(&mut s, &mut preview, false);
-    assert_eq!(s.switcher_shortcut, "back_long");
+    assert_eq!(s.switcher_shortcut, "tv_short");
     assert!(s.buttons.awaiting_preview_button());
     complete(&mut s, &mut preview, false); // Back skips first-run discovery.
     assert_eq!(s.focus, Target::Choice(1));
@@ -5865,8 +5455,15 @@ fn switcher_binding_round_trips_between_remote_editors() {
     assert_eq!(s.focus, Target::Setting(crate::state::QUICK_ROW));
     s.navigate(Direction::Up);
     s.activate();
-    assert_eq!(s.focus, Target::Choice(1));
-    s.navigate(Direction::Down);
+    let choice = |key: &str| {
+        crate::web_settings::switcher_options(crate::i18n::Language::En)
+            .iter()
+            .position(|(option, _)| option == key)
+            .map(Target::Choice)
+            .unwrap()
+    };
+    assert_eq!(s.focus, choice("tv_short"));
+    s.focus = choice("back_double");
     assert_eq!(s.activate(), vec![Effect::ButtonMapper(false)]);
     assert_eq!(s.subpage, Some(crate::state::Subpage::SwitcherShortcut));
     complete(&mut s, &mut preview, false);

@@ -26,7 +26,7 @@ fn finishing_the_last_slide_acknowledges_the_current_build() {
     let mut stored = serde_json::to_value(&state.preferences).unwrap();
     assert_eq!(
         stored["whats_new"]["confirmed_version"],
-        crate::update::CURRENT
+        env!("CARGO_PKG_VERSION")
     );
     // A routine binary change must not replay the same edition.
     stored["whats_new"]["confirmed_version"] = json!("1.0.0");
@@ -157,7 +157,7 @@ fn guide_owns_input_and_supports_mirrored_navigation_and_pointer_jumps() {
     assert!(
         last.draw
             .iter()
-            .any(|draw| matches!(draw, Draw::Image(path, ..) if path.ends_with("signature.lvec")))
+            .any(|draw| matches!(draw, Draw::Image(path, ..) | Draw::TintedImage(path, ..) if path.contains("luma-mark")))
     );
     let (x, y) = last.require_control(&Target::WhatsNewFinish).rect.center();
     assert_eq!((x, y), next.center());
@@ -211,18 +211,17 @@ fn indicators_morph_in_place_even_on_jumps_and_reversals() {
 }
 
 #[test]
-fn guide_shows_four_native_previews_then_signs_off_in_place() {
+fn guide_shows_native_previews_then_signs_off_in_place() {
     let mut state = upgrade();
     state.preferences.reduced_motion = true;
     let next = scene(&state).require_control(&state.focus).rect.center();
     let previews = [
-        ("app-switcher.jpg", "Settings › General › App Switcher"),
-        ("quick-settings.jpg", "Inspired by webOS Quick Menu."),
+        ("design.jpg", "Settings › General › Design"),
+        ("tiles.jpg", "Settings › General › App Drawer"),
+        ("app-switcher.jpg", "Settings › Remote"),
+        ("quick-settings.jpg", "Press Down on the apps"),
         ("advanced-settings.jpg", "“Screen off” to open Advanced"),
-        (
-            "weather-forecast.jpg",
-            "Settings › Widgets › Add widget › Weather Forecast",
-        ),
+        ("devices.jpg", "at the top of the screen"),
     ];
     assert_eq!(SLIDES.len(), previews.len() + 1);
     for (page, (file, detail)) in previews.into_iter().enumerate() {
@@ -255,7 +254,7 @@ fn guide_shows_four_native_previews_then_signs_off_in_place() {
             && button.contains(icon.center().0, icon.center().1)
     )));
     assert!(last.draw.iter().any(|draw| matches!(draw,
-        Draw::Text(s, ..) if s == "Thanks for using Luma."
+        Draw::Text(s, ..) if s == "Thanks for using LUMA Apps Only."
     )));
     for (value, weight) in [
         ("You can revisit this guide in ", 400),
@@ -273,29 +272,10 @@ fn guide_shows_four_native_previews_then_signs_off_in_place() {
 }
 
 #[test]
-fn forecast_guide_pairs_each_size_with_its_hourly_and_daily_range() {
-    let forecast = crate::model::HomeWidget::WeatherForecast;
-    for lang in Language::ALL {
-        let body = SLIDES[3].localized(lang).body.unwrap();
-        let (summary, sizes) = body.split_once("\n\n").unwrap();
-        assert!(!summary.is_empty());
-        let (compact, wide) = sizes.split_once('\n').unwrap();
-        for (line, small, hours, days) in [(compact, true, "12", "3"), (wide, false, "24", "6")] {
-            assert!(
-                line.contains(forecast.weather_size_label(small))
-                    && line.contains(hours)
-                    && line.contains(days),
-                "{lang:?}: {line}"
-            );
-        }
-    }
-}
-
-#[test]
 fn previous_edition_is_offered_once_without_comparing_app_versions() {
     let mut state = State::new(
         serde_json::from_value(json!({
-            "whats_new": {"edition": 1, "confirmed_version": crate::update::CURRENT}
+            "whats_new": {"edition": 3, "confirmed_version": env!("CARGO_PKG_VERSION")}
         }))
         .unwrap(),
     );
@@ -303,7 +283,7 @@ fn previous_edition_is_offered_once_without_comparing_app_versions() {
     state.show_whats_new(SLIDES.len() - 1);
     assert_eq!(state.activate(), [Effect::Save]);
     let saved = serde_json::to_value(&state.preferences).unwrap();
-    assert_eq!(saved["whats_new"]["edition"], 2);
+    assert_eq!(saved["whats_new"]["edition"], 4);
     assert!(!State::new(serde_json::from_value(saved).unwrap()).whats_new_due());
 }
 
@@ -318,8 +298,6 @@ fn system_replay_restores_the_row_and_preserves_the_original_receipt() {
     state.open(2);
     state.pointer_focus(Target::Sidebar(crate::state::SYSTEM_SECTION));
     state.activate();
-    assert_eq!(state.focus, Target::CheckUpdates);
-    state.navigate(Direction::Down);
     assert_eq!(state.focus, Target::WhatsNew);
     state.navigate(Direction::Right);
     assert_eq!(state.focus, Target::WhatsNewNext(1));
@@ -340,13 +318,12 @@ fn system_replay_restores_the_row_and_preserves_the_original_receipt() {
 }
 
 #[test]
-fn automatic_guides_can_be_disabled_without_blocking_replay_or_update_checks() {
+fn automatic_guides_can_be_disabled_without_blocking_replay() {
     let mut state = State::new(serde_json::from_str("{}").unwrap());
     assert!(state.whats_new_due());
     state.open(2);
     state.pointer_focus(Target::Sidebar(crate::state::SYSTEM_SECTION));
     state.activate();
-    state.navigate(Direction::Down);
     assert_eq!(state.focus, Target::WhatsNew);
     state.navigate(Direction::Down);
     assert_eq!(state.focus, Target::WhatsNewAutomatic);
@@ -366,11 +343,6 @@ fn automatic_guides_can_be_disabled_without_blocking_replay_or_update_checks() {
     );
     state.navigate(Direction::Up);
     assert_eq!(state.focus, Target::WhatsNew);
-    state.navigate(Direction::Up);
-    assert_eq!(state.focus, Target::CheckUpdates);
-    state.activate();
-    assert!(state.update_check_requested);
-    state.navigate(Direction::Down);
     state.activate();
     assert!(state.showing_whats_new());
     state.back();

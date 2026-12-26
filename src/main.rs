@@ -23,6 +23,7 @@ mod i18n;
 #[path = "input-refresh.rs"]
 mod input_refresh;
 mod keyboard_devices;
+mod lg_text;
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 mod luna;
 mod markets;
@@ -44,7 +45,6 @@ mod text_rendering;
 mod tile_editor;
 #[path = "tv-remote.rs"]
 mod tv_remote;
-mod update;
 mod vector;
 mod view;
 mod wallpaper_cycle;
@@ -103,7 +103,6 @@ struct Options {
     weather_test_server: Option<String>,
     test_extra_apps: usize,
     test_whats_new: bool,
-    test_update_version: Option<String>,
 }
 
 impl Options {
@@ -160,7 +159,7 @@ impl Options {
                     "\n  --test-extra-apps N  Explicit scroll preview with up to 300 non-launchable extra cards; separate preferences"
                 );
                 println!(
-                    "  --test-update-version VERSION  Preview an available update without HTTP; also LUMA_TEST_UPDATE_VERSION\n  --test-whats-new  Check the upgrade guide with isolated --preferences on desktop"
+                    "  --test-whats-new  Check the upgrade guide with isolated --preferences on desktop"
                 );
                 std::process::exit(0);
             }
@@ -183,7 +182,6 @@ impl Options {
                 "--diagnostics" => result.diagnostics = Some(value.into()),
                 "--weather-test-server" => result.weather_test_server = Some(value),
                 "--market-test-server" => result.market_test_server = Some(value),
-                "--test-update-version" => result.test_update_version = Some(value),
                 "--test-extra-apps" => {
                     result.test_extra_apps = value
                         .parse::<usize>()
@@ -224,12 +222,6 @@ impl Options {
         }
         if result.test_whats_new && result.preferences.is_none() {
             return Err("--test-whats-new requires an isolated --preferences path".into());
-        }
-        if result.test_update_version.is_none() {
-            result.test_update_version = std::env::var("LUMA_TEST_UPDATE_VERSION").ok();
-        }
-        if let Some(version) = &result.test_update_version {
-            update::validate_preview(version, env!("CARGO_PKG_VERSION"))?;
         }
         if result.screenshot.is_some() && result.frames.is_none() && result.profile_frames.is_none()
         {
@@ -433,7 +425,6 @@ struct EffectServices<'a> {
     weather: &'a weather_service::Service,
     wallpapers: &'a mut wallpapers::Service,
     webhook: &'a webhook::Service,
-    updates: &'a update::Worker,
 }
 
 impl EffectServices<'_> {
@@ -460,9 +451,6 @@ impl EffectServices<'_> {
                     });
                 }
                 Effect::FireWebhook(tile) => self.webhook.send(tile),
-                Effect::UpdateDownload(release) => {
-                    self.updates.request(update::Request::Download(release))
-                }
                 Effect::Quit => return false,
                 Effect::Uninstall(id) => self.platform.send(Request::Uninstall(id)),
                 Effect::DeleteWallpaper(id) => self
@@ -1200,7 +1188,6 @@ fn run() -> Result<(), String> {
     let assets = view::Assets::load(root, webos)?;
     startup_stage("asset metadata");
     // Upstream's feed offers the original Luma. This fork is updated through Homebrew Channel.
-    let public_update_checks = false;
     if webos && let Some(directory) = preferences_path.parent() {
         app_artwork::set_disk_cache(directory.join("icon-cache"));
         renderer::set_program_cache(directory.join("shader-cache"));
@@ -1214,22 +1201,12 @@ fn run() -> Result<(), String> {
     }
     // Switcher-only launches already returned above. A preloaded Home must wait
     // for its first visible launch, respecting any changes made during preload.
-    // Upstream's feature guide describes widgets and the dock; it stays available in Settings.
-    let check_guide = options.test_whats_new && options.test_extra_apps == 0;
+    let check_guide = (webos || options.test_whats_new) && options.test_extra_apps == 0;
     let mut guide_pending = check_guide && options.start_hidden();
     if check_guide && !options.start_hidden() && state.whats_new_due() {
         state.show_whats_new(0);
     }
     let keyboard_devices = keyboard_devices::Devices::new(webos);
-    if let Some(version) = &options.test_update_version {
-        eprintln!(
-            "Luma update preview: simulated version {version}; public release check disabled"
-        );
-        state.available_update = (version != env!("CARGO_PKG_VERSION")).then(|| version.clone());
-        state.update_status = update::Status::Checked;
-    } else if public_update_checks {
-        state.update_status = update::Status::Checking;
-    }
     // Scripted desktop captures must never open a server on the real LAN.
     let mut wallpaper_service =
         wallpapers::Service::new(&preferences_path, !webos && !options.script.is_empty())?;
@@ -1283,10 +1260,6 @@ fn run() -> Result<(), String> {
         weather_service::Client::new(options.weather_test_server.as_deref())?,
         weather_cache,
     );
-    let updates = update::Worker::new(
-        webos && public_update_checks,
-        update::reported_path(&preferences_path),
-    );
     let platform = Platform::new(webos);
     let redraw_policy = egl_damage::policy(
         webos,
@@ -1302,18 +1275,19 @@ fn run() -> Result<(), String> {
         receive
     });
     let webhook_service = webhook::Service::new();
-    let update_service = update::Service::new(public_update_checks);
     let services = EffectServices {
         platform: &platform,
         preferences: &preferences_path,
         weather: &weather_service,
         wallpapers: &mut wallpaper_service,
         webhook: &webhook_service,
-        updates: &updates,
     };
     if check_guide && !preferences_path.exists() {
         // Remember a clean install even if the owner never changes a setting.
         services.apply([Effect::Save], &mut state);
+    }
+    if webos {
+        std::thread::spawn(platform::watch_gamepad);
     }
     if webos && let Some(inventory) = platform::cached_inventory() {
         state.set_inventory(inventory, None);
@@ -1739,14 +1713,7 @@ fn run() -> Result<(), String> {
                 weather_location: state.preferences.weather_location.clone(),
                 tiles: state.preferences.custom_tiles.clone(),
                 system: web_settings::SystemStatus {
-                    update_title: state
-                        .preferences
-                        .language
-                        .t(view::update_title(&state))
-                        .to_owned(),
-                    update_detail: view::update_detail(&state, &assets),
-                    update_action: view::update_value(&state),
-                    update_busy: state.update_busy(),
+                    version: assets.version.trim().to_owned(),
                     refreshing: state.loading,
                     button_mapper: state
                         .web_buttons
@@ -1978,9 +1945,6 @@ fn run() -> Result<(), String> {
                 eprintln!("{error}");
             }
         }
-        while let Ok(response) = updates.receiver.try_recv() {
-            state.install_response(response);
-        }
         if std::mem::take(&mut state.reset_icon_cache) {
             assets.artwork.reset_icon_cache();
             assets.artwork.prefetch(
@@ -2157,21 +2121,13 @@ fn run() -> Result<(), String> {
         );
         state.dirty |= lua_widgets.tick(&mut state, now, page_visible, widget_network);
         sync_press(&mut press, &mut state);
-        if std::mem::take(&mut state.update_check_requested) {
-            if let Some(version) = &options.test_update_version {
-                state.update_response(Ok(
-                    (version != env!("CARGO_PKG_VERSION")).then(|| version.clone())
-                ));
-            } else {
-                update_service.check();
-            }
-        }
-        for result in update_service.receiver.try_iter() {
-            state.update_response(result);
-        }
         // Rebuild hit regions before input whenever inventory/layout changed.
-        if let Some(connected) = keyboard_devices.latest() {
-            state.hardware_keyboard_connected = connected;
+        if let Some(found) = keyboard_devices.latest() {
+            state.hardware_keyboard_connected = found.keyboard;
+            if state.devices != found.devices {
+                state.devices = found.devices;
+                state.dirty = true;
+            }
         }
         if state.dirty {
             scene = compose(&mut state, &assets, now);
@@ -2875,6 +2831,7 @@ fn run() -> Result<(), String> {
         // stable until release, even if an input reply arrived in the same event-loop turn.
         let inputs_active =
             input_refresh_active(&state, webos, focused, visible) && press.is_none();
+        state.dirty |= platform.take_menu_changed();
         if platform.take_input_changed() {
             input_refresh.invalidate(Instant::now());
         }
@@ -3259,7 +3216,6 @@ fn run() -> Result<(), String> {
     if let Some(path) = options.dump {
         let state = serde_json::json!({ "page": state.page, "focus": state.focus,
             "preferences": state.preferences, "apps": state.apps().iter().map(|a| &a.id).collect::<Vec<_>>(),
-            "update_status": state.update_status, "available_update": state.available_update,
             "error": state.error, "scroll": state.scroll, "home_scroll": state.home_scroll, "subpage": state.subpage, "modal": state.overlay.is_some(), "weather": state.weather,
             "inventory": state.inventory.apps,
             "ui_text": (if partial.is_some() { damage_tracker.previous() } else { &scene.draw }).iter().filter_map(|draw| match draw { renderer::Draw::Text(value, ..) => Some(value), _ => None }).collect::<Vec<_>>() });
@@ -3339,6 +3295,8 @@ fn idle_subpages(state: &state::State) -> Vec<(usize, state::Subpage)> {
         AppDrawerStyle,
         TileSize,
         TileShape,
+        TileEdge,
+        Skin,
         AppSwitcher,
         SwitcherStyle,
     ]

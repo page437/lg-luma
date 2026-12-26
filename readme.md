@@ -4,32 +4,67 @@
 
 Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channel: alle Apps auf einen Blick, sonst nichts.
 
+## Bilder
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/whats-new/tiles.jpg" alt="Alle Apps als Kacheln mit Leuchtrand"></td>
+    <td width="50%"><img src="assets/whats-new/app-switcher.jpg" alt="App-Umschalter und Schnelleinstellungen zusammen"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/whats-new/advanced-settings.jpg" alt="Erweiterte Einstellungen"></td>
+    <td width="50%"><img src="assets/whats-new/devices.jpg" alt="Angeschlossene Geräte mit Akkustand"></td>
+  </tr>
+</table>
+
+*Vorschau am PC mit Beispiel-Apps.*
+
 ## Was diese Fassung anders macht
 
 **Startseite**
 
-- **Alle Apps als Kacheln** direkt auf der ersten Seite, ohne Widgets und ohne Favoritenleiste
-- **Namen unter jeder Kachel**, nicht nur unter der ausgewählten (abschaltbar)
-- Oben stehen Uhrzeit, Datum und die HDMI-Eingänge, an denen gerade ein Gerät steckt
+- **Alle Apps als Kacheln** direkt auf der ersten Seite, ohne Widgets und ohne Favoritenleiste. Namen unter den Kacheln sind abschaltbar
+- **Kopfzeile:** links die HDMI-Eingänge, in der Mitte Uhrzeit und Datum, rechts die angeschlossenen Geräte und die Einstellungen
+- **Angeschlossene Geräte:** Gamepad, Tastatur, Maus, Kopfhörer oder Lautsprecher, Kamera, Drucker und andere Bluetooth-Geräte. Der Akkustand steht dabei, wenn das Gerät ihn über Bluetooth LE meldet. USB-Speicher steht bei den Eingängen
+- **Reihenfolge:** meistgenutzte Apps zuerst oder alles alphabetisch
+- **App-Liste wird gemerkt:** Die Kacheln stehen sofort da, ohne auf die Antwort des Fernsehers zu warten
 
 **Kacheln** (Einstellungen → Allgemein → App-Übersicht)
 
 - **Vier Größen:** groß, mittel, klein, sehr klein. Bei „klein“ passen rund 60 Apps auf eine Seite
-- **Sechs Formen** (ab 1.1.0): quadratisch, abgerundet, rund, oval, rechteckig, Hochformat
-- **Gleichmäßig große Logos:** leere Ränder in den Icons werden abgeschnitten, auch bei später installierten Apps
-- Aktuelle RTL+-App wird erkannt und bekommt ihr richtiges Logo
+- **Sieben Formen:** quadratisch, abgerundet, rund, oval, rechteckig, Hochformat und **LG** mit den Maßen des LG-Startmenüs
+- **Kachelrand:** feine Linie oder Leuchtrand in fünf Stärken, damit dunkle Kacheln auf dunklem Hintergrund erkennbar bleiben. Standard ist „Aus“
+- **Gleichmäßig große Logos:** Leere Ränder in den Icons werden abgeschnitten, auch bei später installierten Apps
+
+**Design** (Einstellungen → Allgemein → Design)
+
+- **Luma:** dunkle Glasflächen (Standard)
+- **LG webOS:** Farben, Schrift und Symbole wie in den Einstellungen des Fernsehers (webOS 6). Schrift und Symbole werden vom Fernseher gelesen und liegen der App nicht bei. „Hoher Kontrast“ und „Menütransparenz“ werden vom Fernseher übernommen
+
+**App-Umschalter und Schnelleinstellungen auf einer Taste**
+
+Ein Druck auf die **TV-Taste** zeigt links das Menü und rechts unten die zuletzt benutzten Apps. Die Taste lässt sich unter „Fernbedienung“ ändern (kurz, lang oder doppelt). Wer schon eine Taste eingestellt hat, behält sie.
+
+| Taste | Bei den Apps | Im Menü |
+|---|---|---|
+| OK | App öffnen | auswählen |
+| Hoch | App beenden und aus der Liste nehmen | eine Zeile hoch, in „Erweitert“ ganz oben: wieder zuklappen |
+| Runter | ins Menü | eine Zeile runter, ganz unten: „Erweitert“ aufklappen |
+| Links | vorige App, bei der ersten: ins Menü | Wert ändern oder einen Schritt zurück |
+| Zurück | alles schließen | wieder zu den Apps |
+
+- Das Menü enthält Eingänge, Helligkeit, Bild- und Tonmodus, Ausschalt-Timer, Bluetooth und „Bildschirm aus“
+- **Bluetooth:** Geräte suchen, koppeln, verbinden, trennen und entfernen, ohne das LG-Menü zu öffnen
+- **Stadia-Controller:** Ist er nach dem Einschalten „verbunden“, aber stumm, verbindet Luma ihn von selbst neu. Das dauert einige Sekunden
 
 **Sonst**
 
-- **App-Liste wird gemerkt:** Die Kacheln stehen sofort da, ohne auf die Antwort des Fernsehers zu warten
-- **Kopfzeile:** links die Eingänge, in der Mitte Uhrzeit und Datum, rechts ein Symbol für die Einstellungen. Die LG-Einstellungen haben dort ein eigenes Symbol (Zahnrad mit „LG“) (vorher stand die Uhrzeit im Einstellungsknopf)
-- **Reihenfolge ohne Favoriten:** Je nach Einstellung stehen die meistgenutzten Apps vorne oder alles ist alphabetisch. Fest vorne stehende Apps wie Netflix oder Apple TV gibt es nicht mehr
-- **Keine Favoriten und Widgets** mehr in den Menüs, auch nicht auf der Handy-Seite (Einstellungen → Kontrollzentrum → Gerätekopplung). Apps lassen sich weiter öffnen, ausblenden und löschen
-- **Sicherheitsnetz:** Startet der Fernseher abgesichert (Failsafe), kommt das originale LG-Menü. Stürzt der Launcher beim Einschalten ab, wird nach etwa einer Minute automatisch auf das LG-Menü umgeschaltet, bis dahin bleibt der Bildschirm schwarz. Wurde die App gelöscht, kommt das LG-Menü sofort. Der nächste Kaltstart versucht es wieder mit dem Launcher
+- „Was ist neu?“ beschreibt diese Fassung (Einstellungen → System)
+- **Sicherheitsnetz als Standard-Launcher:** Startet der Fernseher abgesichert (Failsafe), kommt das originale LG-Menü. Stürzt der Launcher beim Einschalten ab, wird nach etwa einer Minute auf das LG-Menü umgeschaltet, bis dahin bleibt der Bildschirm schwarz. Der nächste Kaltstart versucht es wieder mit dem Launcher
 - Eigene Kennung `io.github.page437.luma`, kann neben dem Original installiert sein
-- Der eingebaute Updater ist aus, Updates kommen über den Homebrew Channel
+- Kein eingebauter Updater: Updates kommen über den Homebrew Channel
 
-*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It adds four tile sizes, six tile shapes, evenly sized logos and a cached app list for a quicker first screen. With the Systemtools app it can be set as the TV's default launcher for a very fast start: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
+*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). One press of the TV key shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, Bluetooth devices can be paired from the menu, and a Stadia controller that connects without sending button presses is reconnected automatically. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
 
 ## Installation
 
@@ -94,8 +129,7 @@ https://github.com/user-attachments/assets/14fb7450-6e4e-47b5-85c6-0abd6897498d
     to use it as a TV remote with a live preview.
   - [Share guest Wi-Fi](#control-center-and-guest-wi-fi) with an on-screen QR code.
 
-Luma is available in **20 languages**. Find the **in-app updater** under **Settings → System**.
-Use the bell beside Check or Install to mute update notifications. Luma will still check for updates.
+Luma is available in **20 languages**.
 
 Replay the latest feature guide under **Settings → System → What’s new** on the TV or a paired
 device. Turn off **Show What’s new updates** in the same menu to skip future guides at startup.
@@ -227,7 +261,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_1.1.5_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_1.6.2_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -570,7 +604,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_1.1.5_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_1.6.2_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

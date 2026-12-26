@@ -1,5 +1,6 @@
 //! Draw over the focused launcher or create a transparent window over another app.
 mod advanced;
+mod bluetooth;
 mod dock;
 mod navigation;
 mod quick;
@@ -357,10 +358,23 @@ pub fn run(
     let mut clock = String::new();
     let mut date = String::new();
     let mut dock = Dock::new(prefs);
+    dock.over_home = foreground;
+    // The clock waits for the answer instead of appearing and vanishing again.
+    let mut home_rx = None;
+    if TV && !foreground && prefs.switcher_clock {
+        dock.over_home = true;
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send(platform::home_in_front());
+        });
+        home_rx = Some(rx);
+    }
     if destination != Destination::Switcher {
         // Reveal the panel directly without briefly painting recent apps below it.
         dock.picker_progress = 1.;
         dock.open_settings(destination);
+    } else {
+        dock.show_beside();
     }
     if !TV
         && let Ok(style) = std::env::var("PROBE_STYLE")
@@ -439,7 +453,12 @@ pub fn run(
             dirty = true;
         }
         dirty |= dock.menu.poll();
-        if dock.settings.clock {
+        if let Some(Ok(home)) = home_rx.as_ref().map(mpsc::Receiver::try_recv) {
+            home_rx = None;
+            dock.over_home = home;
+            dirty = true;
+        }
+        if dock.clock() {
             if TV && prefs.clock_hour_24.is_none() && tv_hour_24.is_none() && clock_rx.is_none() {
                 let (tx, rx) = mpsc::channel();
                 thread::spawn(move || {

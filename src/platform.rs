@@ -9,6 +9,7 @@ use magic_mapper_runtime::editor::{Reply as MapperReply, Request as MapperReques
 use serde_json::{Value, json};
 use std::{collections::HashSet, sync::mpsc, thread};
 
+pub(crate) mod bluetooth;
 #[path = "platform-install.rs"]
 mod installation;
 pub(crate) mod quick;
@@ -373,6 +374,7 @@ pub struct Platform {
     pub receiver: mpsc::Receiver<Response>,
     pub webos: bool,
     input_changed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    menu_changed: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Platform {
@@ -443,6 +445,32 @@ impl Platform {
             }
         });
         let input_changed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let menu_changed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+        if webos {
+            let changed = menu_changed.clone();
+            // The TV reports changes by itself. Ask only once the start is over.
+            thread::spawn(move || {
+                thread::sleep(std::time::Duration::from_secs(3));
+                if let Err(error) = crate::luna::subscribe(
+                    None,
+                    "luna://com.webos.settingsservice/getSystemSettings",
+                    &json!({
+                        "category": "option",
+                        "keys": ["highContrast", "menuTransparency"],
+                        "subscribe": true,
+                    }),
+                    std::time::Duration::from_secs(10),
+                    move |reply| {
+                        if crate::lg_text::read_menu_settings(&reply) {
+                            changed.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    },
+                ) {
+                    eprintln!("Luma menu settings: {error}");
+                }
+            });
+        }
         #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
         if webos {
             let changed = input_changed.clone();
@@ -593,6 +621,7 @@ impl Platform {
             receiver,
             webos,
             input_changed,
+            menu_changed,
         }
     }
 
@@ -608,6 +637,12 @@ impl Platform {
         self.buttons.try_send(job).map_err(|error| match error {
             mpsc::TrySendError::Full(job) | mpsc::TrySendError::Disconnected(job) => job,
         })
+    }
+
+    /// Whether the TV's menu settings (transparency, contrast) changed since the last call.
+    pub fn take_menu_changed(&self) -> bool {
+        self.menu_changed
+            .swap(false, std::sync::atomic::Ordering::Relaxed)
     }
 
     pub fn take_input_changed(&self) -> bool {
@@ -626,83 +661,19 @@ fn helper_command(operation: &str, arguments: &[String]) -> Result<String, Strin
     Ok(parts.join(" "))
 }
 
-/// Quote for the exec service's shell and systemd's ExecStart environment expansion. Shell
-/// quoting alone does not protect `$` variables inside the embedded installer script.
-/// Doubling dollars works on older TV systemd versions without --expand-environment=no.
-/// Leave `%` untouched: systemd-run passes ExecStart over D-Bus, not through unit-file parsing.
-fn update_argument(value: &str) -> String {
-    let escaped = value.replace('$', "$$");
-    format!("'{}'", escaped.replace('\'', "'\\''"))
-}
-
-/// Hands a downloaded, verified update to `tv/self-update.sh`, run as root through Homebrew
-/// Channel's exec in its own systemd unit: exec ends its children when the call returns, and the
-/// install closes Luma.
-pub fn start_update(
-    release: &crate::update::Release,
-    attempt: &str,
-    ipk: &std::path::Path,
-) -> Result<(), String> {
-    let directory = install_dir()?;
-    let command = format!(
-        "systemd-run --unit=luma-update-{} --collect /bin/sh -c {} self-update {} {} {} {} {}",
-        attempt,
-        update_argument(include_str!("../tv/self-update.sh")),
-        update_argument(&ipk.to_string_lossy()),
-        update_argument(&release.sha256),
-        update_argument(&release.version),
-        update_argument(&directory.to_string_lossy()),
-        update_argument(attempt),
-    );
-    let envelope = call(
-        "luna://org.webosbrew.hbchannel.service/exec",
-        json!({"command": command}),
-    )?;
-    // systemd-run prints nothing on stdout once the unit started; only its exit status counts.
-    // A transport error can be ambiguous: the worker preserves the IPK and observes the result.
-    for key in ["returnCode", "exitCode"] {
-        if let Some(code) = envelope.get(key)
-            && code != 0
-            && code != "0"
-        {
-            let stderr = envelope.get("stderrString").and_then(Value::as_str);
-            return Err(format!(
-                "The installer could not be started ({key}={code}): {}",
-                output_excerpt(stderr.unwrap_or(""))
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Read only the root-owned result; the caller matches its unguessable attempt ID.
-pub fn update_result_for(
-    attempt: Option<&str>,
-) -> Result<Option<crate::update::InstallResult>, String> {
-    let file = match attempt {
-        Some(id) if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            format!("result.{id}.json")
-        }
-        Some(_) => return Err("Invalid update attempt".into()),
-        None => "result.json".into(),
+/// Start the watcher that keeps a Stadia controller usable. It outlives this process, and a
+/// second one ends at once. Blocking, worker-only: after a cold boot Homebrew Channel comes late.
+pub fn watch_gamepad() {
+    let Ok(command) = helper_command("gamepad-watch", &[]) else {
+        return;
     };
-    let envelope = call(
-        "luna://org.webosbrew.hbchannel.service/exec",
-        json!({
-            "command": format!("cat /var/lib/luma-update/{file} 2>/dev/null || true")
-        }),
-    )?;
-    let output = envelope
-        .get("stdoutString")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .trim();
-    if output.is_empty() {
-        return Ok(None);
+    let command = format!("({command} </dev/null >/dev/null 2>&1 &)");
+    for _ in 0..12 {
+        if hbchannel_exec(&command).is_ok() {
+            return;
+        }
+        thread::sleep(std::time::Duration::from_secs(10));
     }
-    serde_json::from_str(output)
-        .map(Some)
-        .map_err(|e| format!("Invalid installer result: {e}"))
 }
 
 /// Reads or changes whether LG lists Luma as a TV input, through the packaged native helper
@@ -972,15 +943,20 @@ fn inventory_read_with_payload(uri: &str, field: &str, payload: Value) -> Result
     })
 }
 
+/// Run a fixed shell command as root. Callers must validate everything they insert.
+fn hbchannel_exec(command: &str) -> Result<Value, String> {
+    call(
+        "luna://org.webosbrew.hbchannel.service/exec",
+        json!({"command": command}),
+    )
+}
+
 fn hbchannel_exec_luna(uri: &str, payload: &Value) -> Result<Value, String> {
     let payload = payload.to_string().replace('\'', "'\\''");
     let command = format!(
         "if [ \"$(id -u)\" = 0 ]; then /usr/bin/luna-send -n 1 -w 4000 {uri} '{payload}'; else printf '%s\\n' '{{\"returnValue\":false,\"errorText\":\"Homebrew Channel needs root access\"}}'; fi"
     );
-    call(
-        "luna://org.webosbrew.hbchannel.service/exec",
-        json!({"command": command}),
-    )
+    hbchannel_exec(&command)
 }
 
 pub fn read_app_icons(source: &app_artwork::Source) -> Result<Vec<Vec<u8>>, String> {
@@ -1296,6 +1272,15 @@ pub fn switcher_inputs() -> Result<Vec<Input>, String> {
     input_inventory(&mut usb::Storage::default())
 }
 
+/// Whether the launcher is the app in front, also while an overlay covers it.
+pub fn home_in_front() -> bool {
+    call(
+        "luna://com.webos.applicationManager/getForegroundAppInfo",
+        json!({}),
+    )
+    .is_ok_and(|reply| reply["appId"].as_str().is_some_and(is_home_id))
+}
+
 pub fn switcher_switch(input: &Input) -> Result<(), String> {
     if input.is_usb_storage() {
         return usb::launch(&input.id);
@@ -1574,7 +1559,7 @@ mod button_mapper_tests {
 }
 
 #[cfg(test)]
-mod update_argument_tests {
+mod display_jpeg_tests {
     use super::*;
 
     #[test]
@@ -1599,35 +1584,6 @@ mod update_argument_tests {
             json!({"jpeg": "00".repeat(luma_tv_helper::capture::MAX_JPEG + 1)}),
         ] {
             assert!(display_jpeg(&reply).is_err());
-        }
-    }
-
-    #[test]
-    fn installer_variables_are_escaped_and_printf_formats_are_preserved() {
-        let script = include_str!("../tv/self-update.sh");
-        let argument = update_argument(script);
-        assert!(argument.contains("$${#ATTEMPT}"));
-        assert!(argument.contains("$$(date +%T)"));
-        assert!(argument.contains("$$IPK"));
-        assert!(argument.contains("%s"));
-        assert!(!argument.contains("%%s"));
-    }
-
-    #[test]
-    fn exec_shell_preserves_systemd_escapes_and_argument_boundaries() {
-        for value in [
-            include_str!("../tv/self-update.sh"),
-            "path with 'quotes' and $VARIABLE ${BRACES} $(command) %n %% \\slashes",
-        ] {
-            let output = std::process::Command::new("/bin/sh")
-                .args(["-c", &format!("printf '%s' {}", update_argument(value))])
-                .output()
-                .unwrap();
-            assert!(output.status.success());
-            let argument = String::from_utf8(output.stdout).unwrap();
-            assert_eq!(argument, value.replace('$', "$$"));
-            // systemd reduces each escaped dollar pair, leaving expansion to /bin/sh.
-            assert_eq!(argument.replace("$$", "$"), value);
         }
     }
 }

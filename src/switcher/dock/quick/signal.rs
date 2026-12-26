@@ -1,6 +1,6 @@
 //! Only normalized source formats get artwork. In particular, a generic HDR
 //! reply does not establish HDR10, and the Atmos toggle is not a signal.
-use super::{Assets, Draw, Rect, TextStyle, icon};
+use super::{Assets, Draw, Rect, TextStyle, font, icon, ink};
 
 fn mark(value: &str) -> Option<(&'static str, f32, f32)> {
     // Optical sizes at 1080p. The renderer contains the original viewBox.
@@ -26,7 +26,7 @@ pub(super) fn draw(
     if values.is_empty() {
         return 0.;
     }
-    let style = TextStyle::new(21.).weight(550).tracking(-0.02);
+    let style = font(21., 550, -0.02);
     let gap = 18.;
     let width = |v: &str| mark(v).map_or_else(|| assets.width(v, style).ceil() + 2., |(_, w, _)| w);
     let natural = values.iter().map(|v| width(v)).sum::<f32>() + (values.len() - 1) as f32 * gap;
@@ -52,7 +52,7 @@ pub(super) fn draw(
                 value.clone(),
                 Rect::new(x, cy - 0.6 * font.size, w, 1.2 * font.size),
                 font,
-                [1., 1., 1., 0.82],
+                ink([1., 1., 1., 0.82]),
                 true,
             ));
         }

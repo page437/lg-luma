@@ -6,7 +6,7 @@ use super::{Action, App, Input, Instant, Keycode, Preferences, Style, TV, mpsc, 
 #[cfg(test)]
 mod tests;
 
-pub(super) const VISIBLE_INPUTS: usize = 5;
+pub(super) const VISIBLE_INPUTS: usize = 4;
 
 #[derive(Default)]
 pub(super) struct Row {
@@ -74,6 +74,12 @@ pub(super) struct Dock<'a> {
     pub(super) dismissal: Option<f32>,
     pub(super) launch_status: Option<&'static str>,
     pub(super) picker: Option<Picker>,
+    // Quick Settings stand beside the recent apps from the start. `resting` holds the
+    // visible input list while the apps have the focus.
+    pub(super) beside: bool,
+    // Over the launcher, whose own top bar already shows the time.
+    pub(super) over_home: bool,
+    pub(super) resting: Option<Picker>,
     pub(super) menu: Menu,
     // At most one inventory read even when rapidly reopening the picker.
     pub(super) loading: Option<mpsc::Receiver<Result<Vec<Input>, String>>>,
@@ -101,6 +107,9 @@ impl<'a> Dock<'a> {
             dismissal: None,
             launch_status: None,
             picker: None,
+            beside: false,
+            over_home: false,
+            resting: None,
             menu: Menu::default(),
             loading: None,
             refresh_after_load: false,
@@ -113,7 +122,58 @@ impl<'a> Dock<'a> {
     }
 
     pub(super) fn visible_picker(&self) -> Option<&Picker> {
-        self.picker.as_ref().or(self.fading_picker.as_ref())
+        self.picker
+            .as_ref()
+            .or(self.resting.as_ref())
+            .or(self.fading_picker.as_ref())
+    }
+
+    pub(super) fn clock(&self) -> bool {
+        self.settings.clock && !self.over_home
+    }
+
+    /// Show Quick Settings next to the recent apps, which keep the focus.
+    pub(super) fn show_beside(&mut self) {
+        self.open_picker(false);
+        self.beside = true;
+        self.picker_transition = None;
+        self.picker_progress = 1.;
+        self.rest();
+    }
+
+    fn rest(&mut self) {
+        self.resting = self.picker.take();
+        self.menu.focus = Focus::Apps;
+        self.menu.choice = None;
+        self.menu.failed = false;
+    }
+
+    /// From the recent apps into the menu beside them.
+    fn enter(&mut self) {
+        let Some(picker) = self.resting.take() else {
+            return;
+        };
+        self.repeat_arrow = None;
+        self.launch_status = None;
+        self.menu.focus = if picker.inputs.is_empty() && self.loading.is_none() {
+            self.menu.first_control()
+        } else {
+            Focus::Inputs
+        };
+        self.picker = Some(picker);
+    }
+
+    /// The pointer moves the focus between the menu and the apps beside it.
+    pub(super) fn cross(&mut self, in_menu: bool) -> bool {
+        if !self.beside || self.menu.panel.is_some() || self.menu.choice.is_some() {
+            return false;
+        }
+        if in_menu && self.resting.is_some() {
+            self.enter();
+            true
+        } else {
+            !in_menu && self.close_picker()
+        }
     }
 
     pub(super) fn pointer_ready(&self) -> bool {
@@ -166,7 +226,11 @@ impl<'a> Dock<'a> {
         if self.menu.focus == Focus::Inputs && picker.inputs.is_empty() {
             self.menu.focus = self.menu.first_control();
         }
-        self.picker = Some(picker);
+        if self.resting.is_some() {
+            self.resting = Some(picker);
+        } else {
+            self.picker = Some(picker);
+        }
     }
 
     pub(super) fn focus_recent(&mut self, i: usize, scroll: bool) -> bool {
@@ -213,7 +277,10 @@ impl<'a> Dock<'a> {
             return;
         };
         self.launch_status = None;
-        if self.menu.panel.is_some() {
+        if by < 0 && self.menu.at_panel_top() && self.root != Some(super::Destination::Advanced) {
+            // The way back to where another Down expanded the menu.
+            self.menu.show(None);
+        } else if self.menu.panel.is_some() {
             self.menu.advanced_step(by);
         } else if self.menu.focus == Focus::Inputs {
             let next = picker.selected.saturating_add_signed(by);
@@ -274,7 +341,7 @@ impl<'a> Dock<'a> {
         let moving = advance(
             &mut self.picker_transition,
             &mut self.picker_progress,
-            self.picker.is_some(),
+            self.picker.is_some() || self.resting.is_some(),
         );
         if !moving {
             self.fading_picker = None;
@@ -315,7 +382,9 @@ impl<'a> Dock<'a> {
 
     // Down from recents keeps the shelf in the Back path.
     pub(super) fn open_quick(&mut self) {
-        if self.picker.is_none() {
+        if self.resting.is_some() {
+            self.enter();
+        } else if self.picker.is_none() {
             self.open_picker(false);
         }
     }
@@ -323,6 +392,9 @@ impl<'a> Dock<'a> {
     // A launch parameter or paired shortcut starts at the requested panel instead.
     pub(super) fn open_settings(&mut self, destination: super::Destination) {
         let advanced = destination == super::Destination::Advanced;
+        if self.resting.is_some() {
+            self.enter();
+        }
         if self.picker.is_some() {
             // A repeated shortcut must not replace an active edit or its Back path.
             if !advanced || self.menu.panel.is_some() {
@@ -380,7 +452,7 @@ impl<'a> Dock<'a> {
             Err(mpsc::TryRecvError::Disconnected) => Err("Input worker disconnected".into()),
         };
         self.loading = None;
-        if self.picker.is_none() {
+        if self.picker.is_none() && self.resting.is_none() {
             return false;
         }
         // A read begun before a close/reopen belongs to the previous list.
@@ -393,6 +465,12 @@ impl<'a> Dock<'a> {
     }
 
     pub(super) fn close_picker(&mut self) -> bool {
+        if self.beside && self.picker.is_some() {
+            self.launch_status = None;
+            self.repeat_arrow = None;
+            self.rest();
+            return true;
+        }
         let Some(picker) = self.picker.take() else {
             return false;
         };
@@ -430,6 +508,14 @@ impl<'a> Dock<'a> {
             Keycode::Left | Keycode::Right => {
                 // A held arrow that closed the panel must not scroll the app row.
                 if repeat && self.repeat_arrow != Some(key) {
+                    return None;
+                }
+                if key == Keycode::Left
+                    && !repeat
+                    && self.recents.selected == 0
+                    && self.resting.is_some()
+                {
+                    self.enter();
                     return None;
                 }
                 self.repeat_arrow = Some(key);

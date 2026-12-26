@@ -38,6 +38,7 @@ enum Wire {
 pub enum Command {
     ScreenOff,
     Settings,
+    Bluetooth,
     Write(ValidatedWrite),
 }
 
@@ -62,6 +63,10 @@ impl Command {
             Self::Settings => (
                 "luna://com.webos.applicationManager/launch",
                 json!({"id":"com.palm.app.settings"}),
+            ),
+            Self::Bluetooth => (
+                "luna://com.webos.applicationManager/launch",
+                json!({"id":"com.palm.app.settings", "params":{"target":"Bluetooth"}}),
             ),
             Self::Write(write) => {
                 let (category, key) = write.target;

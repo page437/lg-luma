@@ -5,10 +5,24 @@ use geometry::lyon_tessellation::{
     path::{Path, path::Builder},
 };
 use luma_vector_geometry::{self as geometry, Vertex};
-use owned_ttf_parser::{AsFaceRef, GlyphId, OutlineBuilder, OwnedFace};
+use owned_ttf_parser::{AsFaceRef, Face, GlyphId, OutlineBuilder, OwnedFace};
 
 pub struct Font {
-    face: OwnedFace,
+    face: Source,
+}
+
+enum Source {
+    Owned(OwnedFace),
+    Static(Box<Face<'static>>),
+}
+
+impl Source {
+    fn as_face_ref(&self) -> &Face<'_> {
+        match self {
+            Self::Owned(face) => face.as_face_ref(),
+            Self::Static(face) => face,
+        }
+    }
 }
 
 pub struct LineMetrics {
@@ -23,7 +37,17 @@ pub struct Metrics {
 impl Font {
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, String> {
         OwnedFace::from_vec(bytes, 0)
-            .map(|face| Self { face })
+            .map(|face| Self {
+                face: Source::Owned(face),
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn from_static(bytes: &'static [u8]) -> Result<Self, String> {
+        Face::parse(bytes, 0)
+            .map(|face| Self {
+                face: Source::Static(Box::new(face)),
+            })
             .map_err(|e| e.to_string())
     }
 

@@ -1,5 +1,8 @@
 use super::Dock;
 use crate::{
+    i18n::Language,
+    lg_text,
+    model::Skin,
     renderer::{Color, Draw, TextStyle},
     state::{HOME_TILE_HEIGHT, HOME_TILE_WIDTH, Rect},
     view::{self, Assets, Scene},
@@ -90,18 +93,46 @@ impl Cover {
     }
 }
 
+/// Whether the LG webOS design is drawn; `Dock::scene` chooses once per frame.
+fn lg() -> bool {
+    lg_text::active()
+}
+
+/// Luma's text style, or its slightly larger counterpart in the TV's own typeface.
+fn font(size: f32, weight: u16, tracking: f32) -> TextStyle {
+    let size = if lg() && size < 28. {
+        (size * 1.12).round()
+    } else {
+        size
+    };
+    lg_text::style(TextStyle::new(size).weight(weight).tracking(tracking))
+}
+
+fn ink(color: Color) -> Color {
+    if lg() {
+        view::lg_ink(color, lg_text::high_contrast())
+    } else {
+        color
+    }
+}
+
 fn icon(assets: &Assets, name: &str, r: Rect, tint: Color) -> Draw {
-    Draw::TintedImage(
-        assets
-            .root
-            .join(format!("ui-icons/{name}.lvec"))
-            .to_string_lossy()
-            .into_owned(),
-        r,
-        0.,
-        true,
-        tint,
-    )
+    // LG has symbols of its own for these settings.
+    let lg_name = match name {
+        "weather-sun" => "light",
+        "weather-moon" => "clock",
+        "eye-off" => "screen-power",
+        "tone" => "contrast",
+        "frame-motion" => "motion",
+        "calibration" => "tv-settings",
+        other => other,
+    };
+    let name = if lg() && lg_text::has_icon(lg_name) {
+        lg_name
+    } else {
+        name
+    };
+    view::symbol(assets, name, r, ink(tint), lg())
 }
 
 fn line(label: String, style: TextStyle, x: f32, cy: f32, width: f32, color: Color) -> Draw {
@@ -109,9 +140,87 @@ fn line(label: String, style: TextStyle, x: f32, cy: f32, width: f32, color: Col
         label,
         Rect::new(x, cy - 0.6 * style.size, width, 1.2 * style.size),
         style,
-        color,
+        ink(color),
         false,
     )
+}
+
+/// What the remote's keys do here, as one centred line of key caps and labels.
+fn key_hints(
+    scene: &mut Scene,
+    assets: &Assets,
+    lang: Language,
+    hints: &[(&[&str], &str)],
+    center: f32,
+    cy: f32,
+) {
+    const CAP: f32 = 34.;
+    let style = font(21., 500, -0.015);
+    let labels: Vec<_> = hints
+        .iter()
+        .map(|(caps, key)| {
+            let label = lang.t(key);
+            (*caps, label, assets.width(label, style).ceil() + 3.)
+        })
+        .collect();
+    // OK is a word on the remote, every other key has a symbol.
+    let caps_width = |caps: &[&str]| {
+        caps.iter()
+            .map(|cap| if *cap == "OK" { 52. } else { CAP } + 6.)
+            .sum::<f32>()
+    };
+    let total = labels
+        .iter()
+        .map(|(caps, _, width)| caps_width(caps) + 6. + width)
+        .sum::<f32>()
+        + 34. * (labels.len() - 1) as f32;
+    // A long translation must not leave the screen.
+    let mut x = (center - total / 2.).min(1890. - total).max(30.);
+    for (caps, label, width) in labels {
+        for cap in caps {
+            let w = if *cap == "OK" { 52. } else { CAP };
+            let r = Rect::new(x, cy - CAP / 2., w, CAP);
+            let (radius, fill) = if lg() {
+                (view::ITEM_RADIUS, view::c(view::LG_BUTTON, 0.95))
+            } else {
+                (10., [0.16, 0.18, 0.22, 0.92])
+            };
+            scene.draw.push(Draw::Shape(r, radius, 0., fill));
+            if *cap == "OK" {
+                let style = font(18., 600, 0.);
+                let height = style.size * style.line_height;
+                let r = Rect::new(r.x, cy - height / 2., r.w, height);
+                scene
+                    .draw
+                    .push(Draw::Text("OK".into(), r, style, ink(WHITE), true));
+            } else {
+                let (dx, dy) = r.center();
+                let r = Rect::new(dx - 11., dy - 11., 22., 22.);
+                // LG draws Back like Left; the curved arrow of Luma is on the remote.
+                scene.draw.push(if *cap == "back" {
+                    view::symbol(assets, cap, r, ink(WHITE), false)
+                } else {
+                    icon(assets, cap, r, WHITE)
+                });
+            }
+            x += w + 6.;
+        }
+        // The TV picture shows through behind the labels.
+        let mut shade = line(label.into(), style, x + 7., cy + 1.5, width, WHITE);
+        if let Draw::Text(_, _, _, color, _) = &mut shade {
+            *color = [0., 0., 0., 0.7];
+        }
+        scene.draw.push(shade);
+        scene.draw.push(line(
+            label.into(),
+            style,
+            x + 6.,
+            cy,
+            width,
+            [1., 1., 1., 0.9],
+        ));
+        x += 6. + width + 34.;
+    }
 }
 
 impl Dock<'_> {
@@ -124,7 +233,12 @@ impl Dock<'_> {
     }
 
     fn strip(&self) -> Rect {
-        let margin = if self.settings.clock {
+        if self.beside {
+            // Always clear of the menu, also once it expands to its advanced panel.
+            let left = quick::WIDE_RIGHT + 30.;
+            return Rect::new(left, 0., 1920. - STRIP_MARGIN - left, 1080.);
+        }
+        let margin = if self.clock() {
             CLOCK_MARGIN
         } else {
             STRIP_MARGIN
@@ -178,6 +292,10 @@ impl Dock<'_> {
             }
             return picker.hit(self.input_panel(picker), x, y);
         }
+        self.card_hit(x, y)
+    }
+
+    fn card_hit(&self, x: f32, y: f32) -> Option<usize> {
         if !self.strip().contains(x, y) {
             return None;
         }
@@ -226,7 +344,11 @@ impl Dock<'_> {
                 .push(Draw::Shape(r, radius, 1.5, [1., 1., 1., 0.2]));
         }
         let ring = if selected {
-            1. - self.picker_progress
+            if self.beside {
+                f32::from(u8::from(self.picker.is_none()))
+            } else {
+                1. - self.picker_progress
+            }
         } else if let Some(t) = self.dismissal
             && self.successor() == Some(card.index)
         {
@@ -263,7 +385,9 @@ impl Dock<'_> {
     }
 
     pub(super) fn history_animating(&self, now: Instant) -> bool {
-        self.picker_progress < 1. && !self.settings.reduced_motion && self.history_opacity(now) < 1.
+        (self.picker_progress < 1. || self.beside)
+            && !self.settings.reduced_motion
+            && self.history_opacity(now) < 1.
     }
 
     fn paint_loading(&self, scene: &mut Scene, elapsed: f32) {
@@ -326,9 +450,7 @@ impl Dock<'_> {
             let width = strip.w - 2. * GUTTER;
             let (label, style) = assets.fit_line(
                 self.recents.status,
-                TextStyle::new(25. * STATUS_SCALE)
-                    .weight(500)
-                    .tracking(-0.02),
+                font(25. * STATUS_SCALE, 500, -0.02),
                 width,
                 19. * STATUS_SCALE,
             );
@@ -349,14 +471,23 @@ impl Dock<'_> {
     }
 
     pub(super) fn scene(&self, assets: &Assets, clock: &str, date: &str) -> Vec<Draw> {
+        lg_text::activate(self.prefs.skin == Skin::Webos);
         let mut scene = Scene::new();
-        if self.picker_progress < 1. {
+        // Beside the menu the shelf stays, dimmed while the menu has the focus.
+        let shelf = match (self.beside, self.picker.is_some()) {
+            (false, _) => 1. - self.picker_progress,
+            (true, false) => 1.,
+            (true, true) => 0.5,
+        };
+        if shelf > 0. {
             self.paint_shelf(&mut scene, assets, clock, date);
         }
         if let Some(picker) = self.visible_picker()
             && self.picker_progress > 0.
         {
-            scene.fade(0, 1. - self.picker_progress, 1.);
+            if shelf < 1. {
+                scene.fade(0, shelf, 1.);
+            }
             self.paint_quick(&mut scene, assets, picker);
         }
         if self.reveal < 1. {
@@ -367,19 +498,22 @@ impl Dock<'_> {
 
     fn paint_clock(&self, scene: &mut Scene, assets: &Assets, clock: &str, date: &str) {
         let x = 1920. - CLOCK_INSET - CLOCK_WIDTH;
+        // Beside the menu the apps take the full width, and the time stands above them.
+        let mid = if self.beside {
+            self.card_top() - 62.
+        } else {
+            self.shelf_mid()
+        };
         for (value, dy, size, weight, alpha) in
             [(clock, -17., 38., 550, 0.99), (date, 23., 24., 500, 0.80)]
         {
-            let style = TextStyle::new(size * CLOCK_SCALE)
-                .weight(weight)
-                .tracking(-0.025)
-                .right();
+            let style = font(size * CLOCK_SCALE, weight, -0.025).right();
             let (label, style) = assets.fit_line(value, style, CLOCK_WIDTH, 18.);
             scene.draw.push(line(
                 label,
                 style,
                 x,
-                self.shelf_mid() + dy * CLOCK_SCALE,
+                mid + dy * CLOCK_SCALE,
                 CLOCK_WIDTH,
                 [1., 1., 1., alpha],
             ));
@@ -398,9 +532,42 @@ impl Dock<'_> {
             ));
         }
         self.paint_row(scene, assets);
-        if self.settings.clock {
+        if self.clock() {
             self.paint_clock(scene, assets, clock, date);
         }
+        if self.beside && self.picker.is_some() {
+            // The keys now work in the menu, which has hints of its own.
+            return;
+        }
+        let quick: &[&str] = if self.beside {
+            &["chevron-left"]
+        } else {
+            &["chevron-down"]
+        };
+        let hints: &[(&[&str], &str)] = &[
+            (&["OK"], "open"),
+            (&["chevron-up"], "hintCloseApp"),
+            (quick, "whatsNewQuick"),
+            (&["back"], "close"),
+        ];
+        // Without recent apps there is nothing to open or close.
+        let hints = if self.apps.is_empty() {
+            &hints[2..]
+        } else {
+            hints
+        };
+        key_hints(
+            scene,
+            assets,
+            self.prefs.language,
+            hints,
+            if self.beside {
+                self.strip().center().0
+            } else {
+                960.
+            },
+            self.shelf_mid() + FRONT_HALF_HEIGHT + RING + 26.,
+        );
         if self.picker.is_none()
             && let Some(message) = self.launch_status
         {
@@ -412,9 +579,7 @@ impl Dock<'_> {
 fn launch_message(draw: &mut Vec<Draw>, assets: &Assets, message: &str, top: f32) {
     let (label, style) = assets.fit_line(
         message,
-        TextStyle::new(24. * STATUS_SCALE)
-            .weight(550)
-            .tracking(-0.02),
+        font(24. * STATUS_SCALE, 550, -0.02),
         720. * STATUS_SCALE,
         19. * STATUS_SCALE,
     );
@@ -432,18 +597,27 @@ fn launch_message(draw: &mut Vec<Draw>, assets: &Assets, message: &str, top: f32
         32.,
         [0., 0., 0., 0.38],
     ));
-    draw.push(Draw::RoundedGradient(
-        r,
-        radius,
-        [0.19, 0.22, 0.26, 0.96],
-        [0.075, 0.085, 0.11, 0.98],
-    ));
-    draw.push(Draw::Shape(r, radius, 1.5, [1., 1., 1., 0.18]));
+    if lg() {
+        draw.push(Draw::Shape(
+            r,
+            view::PANEL_RADIUS,
+            0.,
+            view::c(view::LG_PANEL, 1.),
+        ));
+    } else {
+        draw.push(Draw::RoundedGradient(
+            r,
+            radius,
+            [0.19, 0.22, 0.26, 0.96],
+            [0.075, 0.085, 0.11, 0.98],
+        ));
+        draw.push(Draw::Shape(r, radius, 1.5, [1., 1., 1., 0.18]));
+    }
     draw.push(Draw::Text(
         label,
         r.inset(14. * STATUS_SCALE),
         style,
-        WHITE,
+        ink(WHITE),
         true,
     ));
 }

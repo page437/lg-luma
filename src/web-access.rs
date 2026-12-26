@@ -1158,7 +1158,7 @@ fn serve(stream: &mut TcpStream, context: &Context) -> Result<(), String> {
                             stream,
                             "200 OK",
                             "image/svg+xml",
-                            include_bytes!("../assets/ui-icons/signature.svg"),
+                            include_bytes!("../assets/ui-icons/luma-mark.svg"),
                         );
                     }
                     _ => {}
@@ -2089,7 +2089,7 @@ fn valid_system_action(action: &str, shortcut_visible: bool) -> bool {
     crate::button_mapper::valid(action)
         || matches!(
             action,
-            "refresh" | "reset_icons" | "update" | "tv_input" | "tv_input_status"
+            "refresh" | "reset_icons" | "tv_input" | "tv_input_status"
         )
         || shortcut_visible
             && action.strip_prefix("shortcut_").is_some_and(|button| {
@@ -2689,11 +2689,6 @@ fn save(
             "show_whats_new",
             &mut next.show_whats_new,
             current.show_whats_new,
-        ),
-        (
-            "update_notifications",
-            &mut next.update_notifications,
-            current.update_notifications,
         ),
         (
             "switcher_clock",

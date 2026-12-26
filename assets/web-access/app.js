@@ -1405,7 +1405,7 @@ async function replayWhatsNew() {
           const image = create('img');
           image.alt = '';
           image.src = url.href;
-          image.width = last ? 268 : 640;
+          image.width = last ? 146 : 640;
           image.height = last ? 146 : 360;
           parts.push(image);
         }
@@ -1474,21 +1474,11 @@ async function replayWhatsNew() {
 function systemSection() {
   const l = state.labels;
   const system = state.system;
-  const replay = create('button', 'row action-row', l.whatsNew);
+  const replay = create('button', 'row action-row', `${l.whatsNew} · ${system.version}`);
   replay.id = 'whats-new-open';
   replay.type = 'button';
   replay.setAttribute('aria-haspopup', 'dialog');
   replay.addEventListener('click', replayWhatsNew);
-  const update = create('div', 'row stacked update-card');
-  update.append(
-    create('span', 'title', system.update_title),
-    create('span', 'muted', system.update_detail),
-  );
-  const updateButton = create('button', 'pill-button strong', system.update_action);
-  updateButton.type = 'button';
-  updateButton.disabled = system.update_busy;
-  updateButton.addEventListener('click', () => runAction('update'));
-  update.append(updateButton);
 
   const action = (label, name, busy) => {
     const row = create('button', 'row action-row', label);
@@ -1516,7 +1506,6 @@ function systemSection() {
   const automatic = toggleRow('show_whats_new', l.whatsNewAutomatic);
   automatic.id = 'whats-new-updates';
   return [
-    group(null, update, toggleRow('update_notifications', l.updateNotifications)),
     group(null, replay, automatic),
     group(
       null,
@@ -3400,7 +3389,7 @@ function render() {
   if (!homeGuideDismissed || tab === 'system') {
     const guide = homeScreenGuide();
     if (guide && homeGuideDismissed) rows.push(guide);
-    else if (guide) rows.splice(tab === 'system' ? 2 : 0, 0, guide);
+    else if (guide) rows.splice(tab === 'system' ? 1 : 0, 0, guide);
   }
   const replayFocused = document.activeElement?.id === 'whats-new-open';
   element('sections').replaceChildren(...rows);
@@ -3469,7 +3458,6 @@ function changeMany(values) {
         'guest_wifi',
         'hour_24',
         'show_whats_new',
-        'update_notifications',
         'switcher_style',
         'switcher_clock',
       ].includes(key);

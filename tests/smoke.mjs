@@ -78,37 +78,32 @@ try {
   // An existing installation with no guide receipt is upgrading. Only Finish
   // should write the receipt; use the same file across launches.
   const guide = ['--test-whats-new'];
-  const systemPage = 'settings,down,down,down,down,down,down,down,right';
-  const whatsNewRow = `${systemPage},down`;
+  const systemPage = 'settings,down,down,down,down,down,down,right';
+  const whatsNewRow = systemPage;
   const textRenderingRow = `${whatsNewRow},down,down`;
   const intro = await scenario('whats-new', 'wait', guide, 24);
   assert.equal(intro.modal, true);
-  assert.ok(intro.ui_text.includes('Revised App Switcher'));
-  assert.ok(intro.ui_text.some((line) => line.includes('feedback in GitHub issues')));
-  assert.ok(intro.ui_text.includes('Settings › General › App Switcher'));
+  assert.ok(intro.ui_text.includes('LG design'));
+  assert.ok(intro.ui_text.includes('Settings › General › Design'));
   assert.ok(intro.ui_text.includes('Exit'));
-  const quickSettings = await scenario('whats-new-quick', 'right', guide, 32);
+  const quickSettings = await scenario('whats-new-quick', 'right,right,right', guide, 42);
   assert.ok(quickSettings.ui_text.includes('Quick Settings'));
-  assert.ok(quickSettings.ui_text.includes('Inspired by webOS Quick Menu.'));
-  const advancedSettings = await scenario('whats-new-advanced', 'right,enter', guide, 36);
+  const advancedSettings = await scenario(
+    'whats-new-advanced',
+    'right,enter,right,enter',
+    guide,
+    48,
+  );
   assert.ok(advancedSettings.ui_text.includes('Advanced settings'));
   assert.ok(
     advancedSettings.ui_text.some((line) => line.includes('“Screen off” to open Advanced')),
   );
-  const forecastGuide = await scenario('whats-new-forecast', 'right,enter,right', guide, 42);
-  assert.ok(forecastGuide.ui_text.includes('Weather Forecast'));
-  assert.ok(
-    forecastGuide.ui_text.some((line) =>
-      line.includes('Compact (2 × 2): 12 hours, 3 days\nWide (4 × 2): 24 hours, 6 days'),
-    ),
-  );
-  assert.ok(forecastGuide.ui_text.includes('Settings › Widgets › Add widget › Weather Forecast'));
   const exitPrompt = await scenario('whats-new-exit', 'left,enter', guide, 32);
   assert.equal(exitPrompt.focus, 'CloseDialog');
   assert.ok(exitPrompt.ui_text.includes('Finish What’s New?'));
-  const signOff = await scenario('whats-new-thanks', 'right,enter,right,enter', guide, 48);
+  const signOff = await scenario('whats-new-thanks', 'right,enter,right,enter,right', guide, 54);
   assert.equal(signOff.focus, 'WhatsNewFinish');
-  assert.ok(signOff.ui_text.includes('Thanks for using Luma.'));
+  assert.ok(signOff.ui_text.includes('Thanks for using LUMA Apps Only.'));
   assert.ok(signOff.ui_text.includes('Finish'));
   assert.ok(!signOff.ui_text.includes('OK'));
   const checkReplayHint = ({ ui_text }) => {
@@ -133,12 +128,12 @@ try {
   assert.equal(JSON.parse(await fs.readFile(preferences, 'utf8')).whats_new, undefined);
   const guideFinished = await scenario(
     'whats-new-finished',
-    'right,enter,right,enter,enter',
+    'right,enter,right,enter,right,enter',
     guide,
-    54,
+    60,
   );
   assert.equal(guideFinished.modal, false);
-  assert.equal(guideFinished.preferences.whats_new.edition, 2);
+  assert.equal(guideFinished.preferences.whats_new.edition, 4);
   assert.equal(
     guideFinished.preferences.whats_new.confirmed_version,
     JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version,
@@ -160,12 +155,12 @@ try {
   assert.equal((await scenario('whats-new-skipped', 'wait', guide, 24)).modal, false);
   const replay = await scenario('whats-new-replay', `${whatsNewRow},enter`, guide, 52);
   assert.equal(replay.modal, true);
-  assert.ok(replay.ui_text.includes('Revised App Switcher'));
+  assert.ok(replay.ui_text.includes('LG design'));
   const replayReturn = await scenario(
     'whats-new-return',
-    `${whatsNewRow},enter,right,right,right,right,enter`,
+    `${whatsNewRow},enter,right,right,right,right,right,enter`,
     guide,
-    60,
+    70,
   );
   assert.equal(replayReturn.page, 'Settings');
   assert.equal(replayReturn.focus, 'WhatsNew');
@@ -882,50 +877,11 @@ try {
   const tvInput = await scenario('tv-input', `${tvInputRow},enter`);
   assert.deepEqual(tvInput.focus, { Setting: 18 });
   for (const screen of [system, tvInput]) {
-    assertToggle(screen, 'Notifications', 'On');
     assertToggle(screen, 'Show What’s new updates', 'On');
   }
   const tvInputTitle = 'Show as TV input (older webOS versions)';
   assertToggle(system, tvInputTitle, 'Off');
   assertToggle(tvInput, tvInputTitle, 'On');
-  const updatePreview = await scenario('update-preview', systemPage, [
-    '--test-update-version',
-    '99.0.0',
-  ]);
-  assert.equal(updatePreview.focus, 'InstallUpdate');
-  assert.ok(updatePreview.ui_text.includes('Update available'));
-  assert.ok(updatePreview.ui_text.some((label) => label.includes('Latest: 99.0.0')));
-  assert.ok(updatePreview.ui_text.includes('Install 99.0.0'));
-  const migration = await scenario('v4-upgrade-confirmation', `${systemPage},enter`, [
-    '--test-update-version',
-    '4.0.0',
-  ]);
-  assert.equal(migration.focus, 'CloseDialog');
-  assert.ok(migration.ui_text.includes('Before upgrading to Luma v4'));
-  assert.ok(migration.ui_text.includes('I understand'));
-  const migrationClosed = await scenario('v4-upgrade-closed', `${systemPage},enter,enter`, [
-    '--test-update-version',
-    '4.0.0',
-  ]);
-  assert.equal(migrationClosed.focus, 'InstallUpdate');
-  assert.ok(!migrationClosed.ui_text.includes('Before upgrading to Luma v4'));
-  const afterUpdatePreview = await scenario('update-preview-cleared', systemPage);
-  assert.equal(afterUpdatePreview.focus, 'CheckUpdates');
-  assert.ok(!afterUpdatePreview.ui_text.includes('Update available'));
-  const currentVersion = JSON.parse(
-    await fs.readFile(path.join(root, 'package.json'), 'utf8'),
-  ).version;
-  const latestPreview = await scenario('update-current-preview', `${systemPage},enter`, [
-    '--test-update-version',
-    currentVersion,
-  ]);
-  assert.equal(latestPreview.focus, 'CheckUpdates');
-  assert.equal(latestPreview.update_status, 'checked');
-  assert.equal(latestPreview.available_update, null);
-  assert.ok(latestPreview.ui_text.includes('No newer version found'));
-  assert.ok(latestPreview.ui_text.includes('Check again'));
-  assert.ok(latestPreview.ui_text.includes(`Current version: ${currentVersion}`));
-  assert.ok(!latestPreview.ui_text.some((label) => label.startsWith('Luma v')));
   const textRenderingFocus = await scenario('text-rendering-focus', textRenderingRow);
   assert.deepEqual(textRenderingFocus.focus, { Setting: 7 });
   assert.equal(textRenderingFocus.subpage, null);

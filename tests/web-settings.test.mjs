@@ -1892,7 +1892,6 @@ function whatsNewHarness(lang = 'en') {
   Object.assign(context.state.labels, {
     whatsNew: 'What’s new',
     whatsNewAutomatic: 'Show What’s new updates',
-    updateNotifications: 'Notifications',
     whatsNewNext: 'Next',
     whatsNewPrevious: 'Previous',
     whatsNewExit: lang === 'he' ? 'יציאה' : 'Exit',
@@ -1900,9 +1899,8 @@ function whatsNewHarness(lang = 'en') {
     cancel: 'Cancel',
     close: 'Close',
   });
-  context.state.system = { tv_input: 'on' };
+  context.state.system = { tv_input: 'on', version: '3.26.0' };
   context.state.settings.show_whats_new = true;
-  context.state.settings.update_notifications = true;
   context.element('key-back').querySelector = (selector) => {
     assert.equal(selector, 'svg');
     return { cloneNode: () => ({ icon: 'back' }) };
@@ -1913,7 +1911,7 @@ function whatsNewHarness(lang = 'en') {
     dialog.remove = () => elements.delete(dialog.id);
   };
   const section = context.element('sections');
-  const rows = () => section.children[1].children[0].children;
+  const rows = () => section.children[0].children[0].children;
   const dialog = () => elements.get('whats-new-dialog');
   context.document.querySelector = (selector) => selector === 'dialog[open]' && dialog()?.open;
   const { element, call } = context;
@@ -1962,26 +1960,12 @@ function whatsNewHarness(lang = 'en') {
   return { context, calls, section, rows, dialog, guide, poll, documentListeners };
 }
 
-test('System can mute update notifications independently of What’s new', async () => {
-  const { section, calls, context } = whatsNewHarness();
-  const input = section.children[0].children[0].children[1].querySelector('input');
-  assert.equal(input.attributes['aria-label'], 'Notifications');
-  assert.equal(input.checked, true);
-  input.checked = false;
-  input.listeners.change();
-  await context.queue;
-  assert.equal(calls[0].route, 'api/settings?change=update_notifications');
-  assert.equal(calls[0].settings.update_notifications, false);
-  assert.equal(calls[0].settings.show_whats_new, true);
-});
-
 test('System keeps manual replay available after opting out of automatic guides', async () => {
   const { section, rows, calls, context, dialog, guide } = whatsNewHarness();
-  assert.equal(section.children[0].children[0].children[0].className, 'row stacked update-card');
   const [replay, automatic] = rows();
-  assert.equal(replay.textContent, 'What’s new');
+  assert.equal(replay.textContent, 'What’s new · 3.26.0');
   assert.equal(replay.attributes['aria-haspopup'], 'dialog');
-  assert.equal(section.children[2].className, 'row home-guide');
+  assert.equal(section.children[1].className, 'row home-guide');
   assert.equal(calls.length, 0);
   assert.equal(automatic.id, 'whats-new-updates');
   const input = automatic.querySelector('input');
@@ -1993,7 +1977,7 @@ test('System keeps manual replay available after opting out of automatic guides'
   assert.equal(calls[0].route, 'api/settings?change=show_whats_new');
   assert.equal(calls[0].settings.show_whats_new, false);
   assert.equal(rows()[1].querySelector('input').checked, false);
-  assert.equal(rows()[0].textContent, 'What’s new');
+  assert.equal(rows()[0].textContent, 'What’s new · 3.26.0');
   await rows()[0].listeners.click();
   const [, content, actions] = dialog().children;
   for (const slide of guide.slides) {
@@ -2042,7 +2026,7 @@ test('five-page replay survives a System poll and returns focus to the new trigg
     const image = content.children.at(-1);
     assert.equal(image.src, `http://luma.test/api/whats-new/${index}`);
     assert.equal(image.alt, '');
-    assert.deepEqual([image.width, image.height], last ? [268, 146] : [640, 360]);
+    assert.deepEqual([image.width, image.height], last ? [146, 146] : [640, 360]);
   }
   checkPage(0);
   next.listeners.click();

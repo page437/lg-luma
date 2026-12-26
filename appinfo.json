@@ -1,6 +1,6 @@
 {
   "id": "io.github.page437.luma",
-  "version": "1.1.5",
+  "version": "1.6.2",
   "vendor": "page437",
   "type": "native",
   "main": "luma",
@@ -15,6 +15,9 @@
   "handlesRelaunch": true,
   "nativeLifeCycleInterfaceVersion": 2,
   "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "defaultWindowType": "overlay",
+  "transparent": true,
   "iconColor": "#25272d",
   "splashBackground": "splash.png",
   "bgColor": "#17191c"

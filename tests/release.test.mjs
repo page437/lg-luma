@@ -14,7 +14,10 @@ test('installed native launcher supports Home Chooser without an API install dep
   assert.equal(app.id, 'io.github.page437.luma');
   assert.equal(app.type, 'native');
   assert.ok(app.appCategory.includes('home'));
-  assert.notEqual(app.defaultWindowType, 'overlay', 'Luma is a full-screen navigation root');
+  // Without these the TV closes the running app below the App Switcher.
+  assert.equal(app.defaultWindowType, 'overlay');
+  assert.equal(app.transparent, true);
+  assert.equal(app.spinnerOnLaunch, false);
   assert.equal(app.handlesRelaunch, true);
   assert.equal(app.nativeLifeCycleInterfaceVersion, 2);
   assert.equal(app.noSplashOnLaunch, true);

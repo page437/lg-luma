@@ -1,8 +1,26 @@
 use super::*;
+use crate::lg_text;
 
 pub(super) fn dim(mut tint: Color, alpha: f32) -> Color {
     tint[3] *= alpha;
     tint
+}
+
+/// The light surface under the focused control of the LG webOS design, with its text color.
+pub(in crate::switcher::dock) fn focus_surface(draw: &mut Vec<Draw>, r: Rect) -> Color {
+    draw.push(Draw::Shadow(
+        Rect::new(r.x, r.y + 8., r.w, r.h),
+        view::ITEM_RADIUS,
+        12.,
+        [0., 0., 0., 0.3],
+    ));
+    draw.push(Draw::Shape(
+        r,
+        view::ITEM_RADIUS,
+        0.,
+        view::c(view::LG_LIGHT, 1.),
+    ));
+    view::c(view::LG_SLATE, 1.)
 }
 
 pub(super) fn button(
@@ -12,6 +30,19 @@ pub(super) fn button(
     selected: bool,
     bg: Color,
 ) -> Color {
+    if lg() {
+        if selected {
+            return focus_surface(draw, r);
+        }
+        // The stronger fill marks the parent of an open list or the current section.
+        let fill = if bg[3] > 0.15 {
+            view::c(view::LG_SELECTED, 1.)
+        } else {
+            view::c(view::LG_BUTTON, 0.55)
+        };
+        draw.push(Draw::Shape(r, view::ITEM_RADIUS, 0., fill));
+        return WHITE;
+    }
     if selected {
         draw.push(Draw::Shadow(r, radius, 14., [0., 0., 0., 0.22]));
         draw.push(Draw::RoundedGradient(r, radius, WHITE, BRIGHT));
@@ -23,13 +54,23 @@ pub(super) fn button(
     }
 }
 
-pub(super) fn panel(draw: &mut Vec<Draw>, r: Rect, radius: f32) {
+/// `solid` panels lie on other controls; LG's menu transparency only concerns the outer one.
+pub(super) fn panel(draw: &mut Vec<Draw>, r: Rect, radius: f32, solid: bool) {
     draw.push(Draw::Shadow(
         Rect::new(r.x + 4., r.y + 14., r.w, r.h),
         radius,
         46.,
         [0., 0., 0., 0.49],
     ));
+    if lg() {
+        draw.push(Draw::Shape(
+            r,
+            view::PANEL_RADIUS,
+            0.,
+            view::c(view::LG_PANEL, if solid { 1. } else { 0.9 }),
+        ));
+        return;
+    }
     draw.push(Draw::RoundedGradient(
         r,
         radius,
@@ -40,15 +81,10 @@ pub(super) fn panel(draw: &mut Vec<Draw>, r: Rect, radius: f32) {
 }
 
 pub(super) fn centered(assets: &Assets, text: &str, r: Rect, size: f32, color: Color) -> Draw {
-    let (label, style) = assets.fit_line(
-        text,
-        TextStyle::new(size).weight(550).tracking(-0.02),
-        r.w,
-        17.,
-    );
+    let (label, style) = assets.fit_line(text, font(size, 550, -0.02), r.w, 17.);
     let h = style.size * style.line_height;
     let rect = Rect::new(r.x, r.center().1 - h / 2., r.w, h);
-    Draw::Text(label, rect, style, color, true)
+    Draw::Text(label, rect, style, ink(color), true)
 }
 
 pub(super) fn display(lang: Language, c: Control, value: &str) -> String {
@@ -145,7 +181,7 @@ impl Dock<'_> {
             compact
         };
         let start = scene.draw.len();
-        panel(&mut scene.draw, frame, 42.);
+        panel(&mut scene.draw, frame, 42., lg_text::solid_menus());
         let content = scene.draw.len();
         if resizing {
             scene.draw.push(Draw::Clip(Some(frame.inset(12.))));
@@ -164,9 +200,53 @@ impl Dock<'_> {
             };
             scene.fade(content, alpha, 1.);
         }
+        if !resizing && self.resting.is_none() && self.panel_notice().is_none() {
+            let mut hints: Vec<(&[&str], &str)> = Vec::new();
+            let brightness = self.menu.focus == Focus::Value(Control::Brightness);
+            if self.menu.panel.is_none() && brightness {
+                hints.push((&["chevron-left", "right"], "hintAdjust"));
+            } else {
+                hints.push((&["OK"], "select"));
+            }
+            let root = self.menu.panel.is_none()
+                && self.menu.choice.is_none()
+                && self.root != Some(crate::switcher::Destination::Switcher);
+            hints.push((&["back"], if root { "close" } else { "back" }));
+            key_hints(
+                scene,
+                assets,
+                self.prefs.language,
+                &hints,
+                frame.center().0,
+                frame.y + frame.h + 42.,
+            );
+        }
         if self.picker_progress < 1. {
             scene.fade(start, self.picker_progress, 1.);
         }
+    }
+
+    /// The message under the panel; it takes the place of the key hints.
+    pub(super) fn panel_notice(&self) -> Option<&'static str> {
+        let lang = self.prefs.language;
+        // While the apps have the focus, their own message covers an app that opens.
+        let launch = self.launch_status.filter(|_| self.resting.is_none());
+        launch.or_else(|| {
+            if self.menu.failed {
+                return Some(lang.t("quickFailed"));
+            }
+            let items = self.menu.panel.as_ref()?.items();
+            if self.menu.loading() {
+                // Category reads are routine. Don't flash a notice on each move.
+                None
+            } else if self.menu.busy() {
+                Some(lang.t("webSaving"))
+            } else if !items.iter().any(|item| item.editable(&self.menu.values)) {
+                Some(lang.t("advNoChoices"))
+            } else {
+                None
+            }
+        })
     }
 
     fn paint_controls(&self, scene: &mut Scene, assets: &Assets, picker: &Picker) {
@@ -189,7 +269,7 @@ impl Dock<'_> {
         };
         let (label, style) = assets.fit_line(
             lang.t("mapperAdvanced"),
-            TextStyle::new(24.).weight(550).tracking(-0.02),
+            font(24., 550, -0.02),
             advanced.w - 74.,
             18.,
         );
@@ -202,15 +282,12 @@ impl Dock<'_> {
             Rect::new(x + width + 4., advanced.center().1 - 14., 28., 28.),
             tint,
         ));
-        if let Some(message) = self
-            .launch_status
-            .or_else(|| self.menu.failed.then(|| lang.t("quickFailed")))
-        {
+        if let Some(message) = self.panel_notice() {
             notice(draw, assets, p, message);
         }
         if let (Some(index), Focus::Value(c)) = (self.menu.choice, self.menu.focus) {
             let r = layout.options(&self.menu, rtl);
-            panel(draw, r, 30.);
+            panel(draw, r, 30., true);
             let values = self.menu.values.choices(c);
             for (i, row) in choices(&self.menu, r, c) {
                 let fg = if i == index {
@@ -220,7 +297,7 @@ impl Dock<'_> {
                 };
                 let (text, style) = assets.fit_line(
                     &display(lang, c, &values[i]),
-                    TextStyle::new(23.).weight(550).tracking(-0.02),
+                    font(23., 550, -0.02),
                     row.w - 74.,
                     18.,
                 );
@@ -272,6 +349,7 @@ impl Dock<'_> {
                 Focus::Value(Picture) => ("picture", "quickPicture"),
                 Focus::Value(Sound) => ("volume", "quickSound"),
                 Focus::Value(Sleep) => ("weather-moon", "webSleepTimer"),
+                Focus::Bluetooth => ("bluetooth", "Bluetooth"),
                 Focus::ScreenOff => ("eye-off", "webScreenOff"),
                 _ => unreachable!(),
             };
@@ -279,7 +357,7 @@ impl Dock<'_> {
             if *row == Focus::Value(Picture) {
                 button(
                     draw,
-                    Rect::new(group.x, group.y, group.w, group.h * 3.),
+                    Rect::new(group.x, group.y, group.w, group.h * 4.),
                     26.,
                     false,
                     SOFT,
@@ -344,26 +422,26 @@ impl Dock<'_> {
                 let value = index
                     .map(|i| display(lang, c, &values[i]))
                     .unwrap_or_else(|| "—".into());
-                let (label, style) = assets.fit_line(
-                    &value,
-                    TextStyle::new(22.).weight(500).tracking(-0.02).right(),
-                    160.,
-                    18.,
-                );
+                let (label, style) =
+                    assets.fit_line(&value, font(22., 500, -0.02).right(), 160., 18.);
                 let width = assets.width(&label, style).ceil() + 3.;
                 draw.push(line(label, style, end - width, y, width, dim(tint, 0.75)));
                 end -= width + 16.;
             }
+            if *row == Focus::Bluetooth {
+                draw.push(icon(
+                    assets,
+                    "right",
+                    Rect::new(end - 17., y - 13., 26., 26.),
+                    dim(tint, 0.66),
+                ));
+                end -= 40.;
+            }
             let width = end - r.x - 69.;
-            let (label, style) = assets.fit_line(
-                lang.t(key),
-                TextStyle::new(24.).weight(550).tracking(-0.02),
-                width,
-                18.,
-            );
+            let (label, style) = assets.fit_line(lang.t(key), font(24., 550, -0.02), width, 18.);
             draw.push(line(label, style, r.x + 69., y, width, tint));
         }
-        for i in 1..=2 {
+        for i in 1..=3 {
             if self.menu.focus != ROWS[i] && self.menu.focus != ROWS[i + 1] {
                 draw.push(Draw::Shape(
                     Rect::new(
@@ -383,7 +461,7 @@ impl Dock<'_> {
 
 /// Notices appear outside the panel so their arrival never moves a target.
 pub(super) fn notice(draw: &mut Vec<Draw>, assets: &Assets, frame: Rect, message: &str) {
-    let style = TextStyle::new(21.).weight(550).tracking(-0.02);
+    let style = font(21., 550, -0.02);
     let width = (assets.width(message, style).ceil() + 46.).clamp(80., frame.w);
     let r = Rect::new(
         frame.center().0 - width / 2.,
@@ -391,6 +469,6 @@ pub(super) fn notice(draw: &mut Vec<Draw>, assets: &Assets, frame: Rect, message
         width,
         52.,
     );
-    panel(draw, r, 26.);
+    panel(draw, r, 26., true);
     draw.push(centered(assets, message, r.inset(14.), 21., WHITE));
 }

@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(dock.recents.selected, 2);
         assert!(press(&mut dock, "down").is_none());
         dock.set_inputs(Ok(model::demo_inventory().inputs));
-        for _ in 0..7 {
+        for _ in 0..8 {
             assert!(press(&mut dock, "down").is_none());
         }
         assert_eq!(dock.menu.section(), Some(Section::Picture));

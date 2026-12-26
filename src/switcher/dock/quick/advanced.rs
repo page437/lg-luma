@@ -11,6 +11,7 @@ use crate::switcher::{
 
 pub(super) const FRAME: Rect = Rect::new(60., 148., 980., 784.);
 const PITCH: f32 = 74.;
+const SECTION_PITCH: f32 = 740. / Section::ALL.len() as f32;
 const CORNER: f32 = 22.;
 const DIVIDER: Color = [1., 1., 1., 0.105];
 
@@ -28,9 +29,9 @@ impl Layout {
     fn section(self, i: usize) -> Rect {
         Rect::new(
             self.0.x + 22.,
-            self.0.y + PAD + 4. + i as f32 * PITCH,
+            self.0.y + PAD + i as f32 * SECTION_PITCH,
             282.,
-            66.,
+            SECTION_PITCH - 6.,
         )
     }
     fn row(self, i: usize) -> Rect {
@@ -141,7 +142,7 @@ impl Dock<'_> {
                 return (changed, None);
             }
         }
-        for (i, item) in p.section.items().iter().enumerate() {
+        for (i, item) in p.items().iter().enumerate() {
             if l.row(i).contains(x, y) && item.editable(&self.menu.values) {
                 let changed = p.row != Some(i);
                 self.launch_status = None;
@@ -189,16 +190,14 @@ impl Dock<'_> {
             ));
             let (name, style) = assets.fit_line(
                 lang.t(key),
-                TextStyle::new(24.)
-                    .weight(if active { 600 } else { 500 })
-                    .tracking(-0.024),
+                font(24., if active { 600 } else { 500 }, -0.024),
                 rect.w - 78.,
                 18.,
             );
             draw.push(line(name, style, rect.x + 63., cy, rect.w - 78., tint));
         }
         let start = pane.draw.len();
-        let items = p.section.items();
+        let items = p.items();
         let group = l.group(items.len());
         button(&mut pane.draw, group, 26., false, dim(WHITE, 0.075));
         for (i, &item) in items.iter().enumerate() {
@@ -218,21 +217,7 @@ impl Dock<'_> {
             let editor = l.editor(i, self.menu.count(item), item.slider());
             self.paint_editor(&mut pane.draw, assets, p, editor, item, draft);
         }
-        let hint = self.launch_status.or_else(|| {
-            if self.menu.failed {
-                Some(lang.t("quickFailed"))
-            } else if self.menu.loading() {
-                // Category reads are routine. Don't flash a notice on each move.
-                None
-            } else if self.menu.busy() {
-                Some(lang.t("webSaving"))
-            } else if !items.iter().any(|item| item.editable(&self.menu.values)) {
-                Some(lang.t("advNoChoices"))
-            } else {
-                None
-            }
-        });
-        if let Some(hint) = hint {
+        if let Some(hint) = self.panel_notice() {
             super::paint::notice(&mut pane.draw, assets, r, hint);
         }
         if lang.is_rtl() {
@@ -246,6 +231,15 @@ impl Dock<'_> {
         match item {
             Item::Tv(c, _) => display(lang, c, &self.menu.values.choices(c)[index]),
             Item::Animation => lang.t(Style::ALL[index].label_key()).into(),
+            Item::Device(i) => self
+                .menu
+                .panel
+                .as_ref()
+                .and_then(|p| p.status.devices.get(i))
+                .map_or("", |d| {
+                    lang.t(crate::switcher::bluetooth::choice_key(d, index))
+                })
+                .into(),
             Item::Clock | Item::Motion => lang
                 .t(if index == 1 { "stateOn" } else { "stateOff" })
                 .into(),
@@ -278,6 +272,20 @@ impl Dock<'_> {
             Item::Address => network?.address.clone(),
             Item::Dns => network?.dns.clone(),
             Item::Source => status.source.clone(),
+            Item::Device(i) => {
+                let device = status.devices.get(i)?;
+                let key = match self.menu.bluetooth_progress(item) {
+                    Some("webPairing") if status.code.is_some() => {
+                        return Some(format!("{}: {}", lang.t("btCode"), status.code.as_ref()?));
+                    }
+                    Some(key) => key,
+                    None if device.connected => "connected",
+                    None if device.paired => "webNotConnected",
+                    None => "webPair",
+                };
+                Some(lang.t(key).into())
+            }
+            Item::Search => Some(lang.t(self.menu.bluetooth_progress(item)?).into()),
             Item::Model => status.model.clone(),
             Item::Software => status.software.clone(),
             _ => self.selected_value(item).map(|i| self.value_label(item, i)),
@@ -307,7 +315,7 @@ impl Dock<'_> {
         if let Some(on) = self.switch_state(item) {
             let track = Rect::new(end - 54., cy - 15., 54., 30.);
             let color = if on {
-                view::c(0x32c77b, 1.)
+                view::c(if lg() { view::LG_GREEN } else { 0x32c77b }, 1.)
             } else {
                 dim(tint, 0.25)
             };
@@ -331,7 +339,9 @@ impl Dock<'_> {
         if item == Item::Signal && !p.status.signal.is_empty() {
             let width = super::signal::draw(draw, assets, &p.status.signal, end, cy);
             end -= width + 18.;
-        } else if item != Item::OpenLg {
+        } else if !matches!(item, Item::OpenLg | Item::OpenBluetooth)
+            && (item != Item::Search || self.menu.bluetooth_progress(item).is_some())
+        {
             let value = self.readout(p, item).unwrap_or_else(|| {
                 if self.menu.loading() {
                     "—".into()
@@ -341,7 +351,7 @@ impl Dock<'_> {
             });
             let (label, style) = assets.fit_line(
                 &value,
-                TextStyle::new(22.).weight(500).tracking(-0.02).right(),
+                font(22., 500, -0.02).right(),
                 if enabled { 230. } else { 315. },
                 17.,
             );
@@ -376,8 +386,11 @@ impl Dock<'_> {
             return;
         }
         let (label, style) = assets.fit_line(
-            lang.t(item.key()),
-            TextStyle::new(24.).weight(550).tracking(-0.024),
+            match item {
+                Item::Device(i) => p.status.devices.get(i).map_or("", |device| &device.name),
+                _ => lang.t(item.key()),
+            },
+            font(24., 550, -0.024),
             end - x,
             18.,
         );
@@ -395,18 +408,14 @@ impl Dock<'_> {
     ) {
         let lang = self.prefs.language;
         let count = self.menu.count(item);
-        panel(draw, e, 32.);
+        panel(draw, e, 32., true);
         if item.slider() {
-            let (title, style) = assets.fit_line(
-                lang.t(item.key()),
-                TextStyle::new(26.).weight(600).tracking(-0.025),
-                e.w - 160.,
-                18.,
-            );
+            let (title, style) =
+                assets.fit_line(lang.t(item.key()), font(26., 600, -0.025), e.w - 160., 18.);
             draw.push(line(title, style, e.x + 34., e.y + 55., e.w - 160., WHITE));
             draw.push(line(
                 self.value_label(item, draft),
-                TextStyle::new(32.).weight(600).right(),
+                font(32., 600, 0.).right(),
                 e.x + e.w - 134.,
                 e.y + 55.,
                 100.,
@@ -419,12 +428,11 @@ impl Dock<'_> {
                 draw.push(centered(assets, lang.t(key), rect.inset(10.), 23., tint));
             }
         } else {
-            let (name, style) = assets.fit_line(
-                lang.t(item.key()),
-                TextStyle::new(24.).weight(600).tracking(-0.02),
-                e.w - 68.,
-                18.,
-            );
+            let title = match item {
+                Item::Device(i) => p.status.devices.get(i).map_or("", |device| &device.name),
+                _ => lang.t(item.key()),
+            };
+            let (name, style) = assets.fit_line(title, font(24., 600, -0.02), e.w - 68., 18.);
             draw.push(line(name, style, e.x + 34., e.y + 37., e.w - 68., WHITE));
             for (slot, index) in (p.first..count).take(OPTIONS).enumerate() {
                 let row = option_box(e, slot);
@@ -435,7 +443,7 @@ impl Dock<'_> {
                 };
                 let (text, style) = assets.fit_line(
                     &self.value_label(item, index),
-                    TextStyle::new(24.).weight(550).tracking(-0.02),
+                    font(24., 550, -0.02),
                     row.w - 86.,
                     18.,
                 );

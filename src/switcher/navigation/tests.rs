@@ -151,16 +151,18 @@ fn signal_first_scrolling_and_hover_use_indices_after_filtering() {
         let p = dock.picker.as_ref().unwrap();
         (p.selected, p.first)
     };
-    assert_eq!(VISIBLE_INPUTS, 5);
-    assert_eq!(window(&dock), (7, 3));
+    assert_eq!(VISIBLE_INPUTS, 4);
+    assert_eq!(window(&dock), (7, 4));
     assert!(matches!(dock.activate(), Some(Action::Input(i)) if i.id == "source.8"));
     assert!(!dock.focus(2, false));
     assert!(!dock.focus(8, false));
-    assert!(dock.focus(3, false));
-    assert_eq!(window(&dock), (3, 3));
+    assert!(!dock.focus(3, false));
+    assert!(dock.focus(4, false));
+    assert_eq!(window(&dock), (4, 4));
     dock.step(-1);
-    assert_eq!(window(&dock), (2, 2));
+    assert_eq!(window(&dock), (3, 3));
     assert!(dock.key(Keycode::Up, false).is_none());
+    assert!(dock.key(Keycode::Up, true).is_none());
     assert!(dock.key(Keycode::Up, true).is_none());
     assert_eq!(window(&dock), (0, 0));
     assert!(matches!(dock.activate(), Some(Action::Input(i)) if i.id == "source.1"));
@@ -175,7 +177,7 @@ fn signal_first_scrolling_and_hover_use_indices_after_filtering() {
     assert_eq!(dock.menu.focus, Focus::Value(Brightness));
     assert!(dock.activate().is_none());
     assert!(dock.key(Keycode::Up, false).is_none());
-    assert_eq!(window(&dock), (8, 4));
+    assert_eq!(window(&dock), (8, 5));
     assert!(matches!(dock.activate(), Some(Action::Input(i)) if i.id == "source.9"));
 }
 
@@ -460,6 +462,12 @@ fn quick_controls_keep_modes_unmodified_until_ok_and_back_returns_one_level() {
         assert_eq!(dock.menu.index(c), before.map(|i| i + 1));
     }
     dock.key(Keycode::Down, false);
+    assert_eq!(dock.menu.focus, Focus::Bluetooth);
+    assert!(dock.key(Keycode::Return, false).is_none());
+    assert_eq!(dock.menu.section(), Some(Section::Bluetooth));
+    assert!(dock.back());
+    assert_eq!(dock.menu.focus, Focus::Bluetooth);
+    dock.key(Keycode::Down, false);
     assert!(dock.key(Keycode::Return, true).is_none());
     assert!(matches!(
         dock.key(Keycode::Return, false),
@@ -495,6 +503,7 @@ fn down_expands_once_and_back_collapses_to_the_originating_control() {
         Focus::Value(Picture),
         Focus::Value(Sound),
         Focus::Value(Sleep),
+        Focus::Bluetooth,
         Focus::ScreenOff,
     ] {
         assert!(d.key(Keycode::Down, true).is_none());
@@ -575,4 +584,179 @@ fn recent_row_excludes_only_exact_physical_port_ids() {
     ] {
         assert!(platform::physical_port(id).is_none());
     }
+}
+
+#[test]
+fn the_menu_beside_the_apps_opens_with_left_and_returns_with_right_or_back() {
+    let prefs = Preferences::default();
+    let mut d = Dock::new(&prefs);
+    d.reveal = 1.;
+    d.show_beside();
+    assert!(!d.animate_picker(), "no transition: both are there at once");
+    d.set_inputs(Ok(demo_inventory().inputs));
+    d.set_history(Ok(apps()));
+    // The menu is visible, but the apps answer.
+    assert!(d.picker.is_none() && d.visible_picker().is_some());
+    assert_eq!(d.menu.focus, Focus::Apps);
+    assert!(matches!(d.activate(), Some(Action::Recent(id)) if id == "netflix"));
+    d.key(Keycode::Right, false);
+    d.key(Keycode::Left, false);
+    assert_eq!(d.recents.selected, 0);
+    assert!(d.picker.is_none(), "Left first returns to the first app");
+    d.key(Keycode::Left, true);
+    assert!(d.picker.is_none(), "holding Left stops there");
+    for (enter, leave) in [(Keycode::Left, Some(Keycode::Right)), (Keycode::Down, None)] {
+        d.key(enter, false);
+        assert_eq!(d.menu.focus, Focus::Inputs);
+        assert!(matches!(d.activate(), Some(Action::Input(_))));
+        d.key(Keycode::Left, false);
+        assert!(d.picker.is_some(), "nothing is to the left of the menu");
+        match leave {
+            Some(key) => assert!(d.key(key, false).is_none()),
+            None => assert!(d.back()),
+        }
+        assert_eq!(d.menu.focus, Focus::Apps);
+        assert!(d.visible_picker().is_some());
+        assert_eq!(d.picker_progress, 1.);
+        d.key(Keycode::Right, true);
+        assert_eq!(d.recents.selected, 0, "a held key does not run on");
+    }
+    // Back leaves the advanced panel for the apps too, from a category or a setting in it.
+    for inside in [false, true] {
+        d.key(Keycode::Left, false);
+        d.key(Keycode::Up, false);
+        d.key(Keycode::Return, false);
+        assert_eq!(d.menu.section(), Some(Section::Picture));
+        if inside {
+            d.key(Keycode::Right, false);
+            d.key(Keycode::Return, false);
+            assert!(d.menu.panel.as_ref().unwrap().draft.is_some());
+            assert!(d.back(), "first cancels the open choice");
+            assert!(d.menu.panel.as_ref().unwrap().row.is_some());
+            d.key(Keycode::Left, false);
+            assert!(d.menu.panel.as_ref().unwrap().row.is_none());
+            d.key(Keycode::Right, false);
+        }
+        assert!(d.back());
+        assert!(d.picker.is_none() && d.menu.panel.is_none());
+        assert_eq!(d.menu.focus, Focus::Apps);
+        assert!(d.visible_picker().is_some());
+    }
+    assert!(!d.back(), "Back on the apps closes everything");
+    assert!(d.root.is_none());
+}
+
+#[test]
+fn the_menu_beside_the_apps_works_without_apps_or_inputs_and_late_replies_keep_the_focus() {
+    let prefs = Preferences::default();
+    let mut d = Dock::new(&prefs);
+    d.show_beside();
+    let (tx, rx) = mpsc::channel();
+    d.loading = Some(rx);
+    d.set_history(Ok(vec![]));
+    tx.send(Ok(demo_inventory().inputs)).unwrap();
+    assert!(d.poll_inputs());
+    assert_eq!(d.menu.focus, Focus::Apps);
+    assert!(d.picker.is_none());
+    d.set_inputs(Ok(vec![]));
+    d.key(Keycode::Left, false);
+    assert_eq!(d.menu.focus, Focus::Value(Brightness));
+    assert!(d.back());
+    // A second press of a quick settings key enters the visible menu.
+    d.open_settings(crate::switcher::Destination::Quick);
+    assert!(d.picker.is_some());
+    assert_eq!(d.root, Some(crate::switcher::Destination::Switcher));
+}
+
+#[test]
+fn the_pointer_crosses_between_the_menu_and_the_apps_beside_it() {
+    let prefs = Preferences {
+        reduced_motion: true,
+        ..Default::default()
+    };
+    let mut d = Dock::new(&prefs);
+    d.reveal = 1.;
+    d.show_beside();
+    d.set_inputs(Ok(demo_inventory().inputs));
+    d.set_history(Ok(apps()));
+    d.animate(1.);
+    let app = (1070..1862)
+        .step_by(4)
+        .map(|x| x as f32)
+        .find(|x| d.hit(*x, 948.) == Some(1))
+        .unwrap();
+    assert!(d.pointer(300., 500., false).0);
+    assert!(d.picker.is_some());
+    assert!(matches!(d.menu.focus, Focus::Value(_)));
+    assert!(d.pointer(app, 948., false).0);
+    assert_eq!(d.menu.focus, Focus::Apps);
+    assert_eq!(d.recents.selected, 1);
+    assert!(d.pointer(300., 500., false).0);
+    let (_, action) = d.pointer(app, 948., true);
+    assert!(matches!(action, Some(Action::Recent(id)) if id == d.apps[1].id));
+}
+
+#[test]
+fn the_apps_never_reach_the_menu_beside_them_and_the_clock_hides_over_the_launcher() {
+    let prefs = Preferences {
+        switcher_clock: true,
+        ..Default::default()
+    };
+    for (over_home, count) in [(false, 1), (false, 40), (true, 1), (true, 40)] {
+        for style in Style::ALL {
+            let mut d = Dock::new(&prefs);
+            d.style = style;
+            d.over_home = over_home;
+            d.reveal = 1.;
+            d.show_beside();
+            d.set_inputs(Ok(demo_inventory().inputs));
+            let list = apps().into_iter().cycle().take(count).collect::<Vec<_>>();
+            d.set_history(Ok(list));
+            assert_eq!(d.clock(), !over_home);
+            for index in [0, count / 2, count - 1] {
+                d.focus_recent(index, true);
+                d.animate(1.);
+                assert_eq!(d.recents.selected, index, "every app stays reachable");
+                assert!((0..1070).all(|x| d.hit(x as f32, 948.).is_none()));
+                assert!((1070..1862).any(|x| d.hit(x as f32, 948.) == Some(index)));
+            }
+        }
+    }
+}
+
+#[test]
+fn another_up_at_the_top_of_the_advanced_panel_closes_it_again() {
+    use crate::switcher::Destination;
+    let prefs = Preferences::default();
+    let mut d = Dock::new(&prefs);
+    d.show_beside();
+    d.set_inputs(Ok(demo_inventory().inputs));
+    d.set_history(Ok(apps()));
+    d.key(Keycode::Left, false);
+    d.key(Keycode::Up, false);
+    d.key(Keycode::Down, false);
+    assert_eq!(d.menu.section(), Some(Section::Picture));
+    d.key(Keycode::Down, false);
+    assert_ne!(d.menu.section(), Some(Section::Picture));
+    d.key(Keycode::Up, false);
+    d.key(Keycode::Up, true);
+    assert_eq!(
+        d.menu.section(),
+        Some(Section::Picture),
+        "a hold stops there"
+    );
+    d.key(Keycode::Right, false);
+    assert!(d.menu.panel.as_ref().unwrap().row.is_some());
+    d.key(Keycode::Up, false);
+    assert!(d.menu.panel.is_some(), "not from a setting inside");
+    d.key(Keycode::Left, false);
+    d.key(Keycode::Up, false);
+    assert!(d.menu.panel.is_none());
+    assert_eq!(d.menu.focus, Focus::Advanced);
+    assert!(d.picker.is_some() && d.root.is_some());
+    // Opened directly there is no smaller menu to return to.
+    let mut d = Dock::new(&prefs);
+    d.open_settings(Destination::Advanced);
+    d.key(Keycode::Up, false);
+    assert!(d.menu.panel.is_some() && d.root.is_some());
 }

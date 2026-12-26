@@ -16,6 +16,9 @@ fn dock(prefs: &Preferences, count: usize) -> Dock<'_> {
     dock
 }
 
+/// The key hints of the shelf start below this line.
+const HINTS_TOP: f32 = 1000.;
+
 #[test]
 fn recents_pulse_three_fixed_bars_only_while_visible_and_loading() {
     use std::time::Duration;
@@ -46,7 +49,8 @@ fn recents_pulse_three_fixed_bars_only_while_visible_and_loading() {
     assert!(
         !d.scene(&assets, "", "")
             .iter()
-            .any(|cmd| matches!(cmd, Draw::Text(..)))
+            // Only the key hints below the row are text while it loads.
+            .any(|cmd| matches!(cmd, Draw::Text(_, r, ..) if r.y < HINTS_TOP))
     );
     d.picker_progress = 1.;
     assert!(!d.history_animating(d.opened));
@@ -81,7 +85,11 @@ fn empty_and_failed_reads_show_messages_instead_of_loading_bars() {
                 .iter()
                 .any(|cmd| matches!(cmd, Draw::Text(t, ..) if t == prefs.language.t(key)))
         );
-        assert!(!scene.iter().any(|cmd| matches!(cmd, Draw::Shape(..))));
+        assert!(
+            !scene
+                .iter()
+                .any(|cmd| matches!(cmd, Draw::Shape(r, ..) if r.y < HINTS_TOP))
+        );
         assert!(!d.history_animating(d.opened));
     }
 }
@@ -143,7 +151,7 @@ fn advanced_reveal_interpolates_from_the_combined_panel_and_clips_only_during_re
         };
         assert_eq!(
             (frame.x, frame.y + frame.h, frame.w, frame.h),
-            (60., 932., 747., 748.)
+            (60., 932., 747., 770.)
         );
         assert!(
             draws
@@ -216,7 +224,7 @@ fn video_marks_are_only_shown_in_information_and_atmos_labels_the_sound_control(
         assert!(
             quick
                 .iter()
-                .all(|cmd| !matches!(cmd,Draw::Text(_,r,..) if r.y>advanced.y))
+                .all(|cmd| !matches!(cmd,Draw::Text(_,r,..) if r.y>advanced.y && r.y<932.))
         );
         assert!(quick.iter().any(|cmd| matches!(cmd, Draw::TintedImage(path,r,..)
             if path.ends_with("/chevron-down.lvec") && (r.center().1 - advanced.center().1).abs() < 0.01)));
@@ -296,30 +304,30 @@ fn quick_pointer_shares_inputs_slider_and_modal_choices_in_both_directions() {
         d.animate_picker();
         // A late inventory response must not move the slider or steal focus.
         let x = |v| if language.is_rtl() { 634. - v } else { v };
-        d.pointer(x(211.), 464., false);
+        d.pointer(x(211.), 410., false);
         d.set_inputs(Ok(demo_inventory().inputs));
         assert_eq!(
             d.menu.focus,
             crate::switcher::quick::Focus::Value(Brightness)
         );
         assert_eq!(d.menu.values.value(Brightness), Some("80"));
-        d.pointer(x(211.), 464., true);
+        d.pointer(x(211.), 410., true);
         assert_eq!(d.menu.values.value(Brightness), Some("25"));
-        assert!(d.pointer(x(140.), 338., false).0);
+        assert!(d.pointer(x(140.), 294., false).0);
         assert!(
-            matches!(d.pointer(x(140.), 338., true).1, Some(crate::switcher::Action::Input(input)) if input.port == "HDMI 2")
+            matches!(d.pointer(x(140.), 294., true).1, Some(crate::switcher::Action::Input(input)) if input.port == "HDMI 2")
         );
-        d.pointer(x(140.), 550., true);
+        d.pointer(x(140.), 502., true);
         assert!(d.menu.choice.is_some());
         // Clicking an input beneath a modal must dismiss only the modal.
-        assert!(d.pointer(x(140.), 338., true).1.is_none());
+        assert!(d.pointer(x(140.), 294., true).1.is_none());
         assert!(d.menu.choice.is_none());
-        d.pointer(x(140.), 550., true);
-        d.pointer(700., 408., false);
+        d.pointer(x(140.), 502., true);
+        d.pointer(700., 360., false);
         assert_eq!(d.menu.values.value(Picture), Some("cinema"));
-        assert!(d.pointer(700., 408., true).1.is_none());
+        assert!(d.pointer(700., 360., true).1.is_none());
         assert_eq!(d.menu.values.value(Picture), Some("vivid"));
-        d.pointer(x(140.), 550., true);
+        d.pointer(x(140.), 502., true);
         // Clicking outside both panels must not launch the third app underneath.
         let (app_x, app_y) = d
             .covers()
@@ -365,9 +373,9 @@ fn switches_toggle_in_place_on_click_not_hover_in_both_directions() {
             assert_eq!(p.row, Some(1));
             assert!(p.draft.is_none());
             assert!(
-                !d.scene(&assets, "", "")
-                    .iter()
-                    .any(|cmd| matches!(cmd, Draw::Text(_, r, ..) if r.y > 932.))
+                !d.scene(&assets, "", "").iter().any(
+                    |cmd| matches!(cmd, Draw::Text(text, ..) if text == language.t("webSaving"))
+                )
             );
         }
         assert!(d.back());
@@ -929,8 +937,15 @@ fn combined_panel_fades_the_shelf_and_clock_and_restores_both_on_back() {
     assert!(apps.iter().any(|cmd| matches!(cmd,
         Draw::Clip(Some(r)) if r.x == CLOCK_MARGIN && r.x + r.w == 1920. - CLOCK_MARGIN
     )));
-    assert!(matches!(apps[apps.len() - 3], Draw::Clip(None)));
-    for (draw, dy) in apps[apps.len() - 2..].iter().zip([-17., 23.]) {
+    // The four key hints follow the clock: a cap, its symbol and a shaded label each.
+    let clock_end = apps.len() - 16;
+    assert!(
+        apps[clock_end..]
+            .iter()
+            .all(|cmd| !matches!(cmd, Draw::Clip(_)))
+    );
+    assert!(matches!(apps[clock_end - 3], Draw::Clip(None)));
+    for (draw, dy) in apps[clock_end - 2..clock_end].iter().zip([-17., 23.]) {
         let Draw::Text(label, r, style, ..) = draw else {
             panic!("missing clock")
         };

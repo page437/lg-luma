@@ -62,7 +62,7 @@ const weatherConfiguration = (name) => ({
     : {}),
 });
 const widgetsPage = 'settings,down,down,down,down,down,right';
-const updateRow = 'settings,down,down,down,down,down,down,down,right';
+const systemRow = 'settings,down,down,down,down,down,down,right';
 const weatherPage = `${widgetsPage},down,right,right,right,right,enter,enter`;
 const webPage = 'settings,down,right,enter';
 const remotePage = 'settings,down,down,down,down,down,down,right';
@@ -107,7 +107,7 @@ const captures = weatherIconPreviews
       ['weather-style-no-icon', 'home'],
       ['weather-style-picker', `${weatherPage},down,down,enter`],
       ['weather-setup', 'home,up,down'],
-      ['attributions', `${updateRow},down,down,down,down,down,down,down,down,enter`],
+      ['attributions', `${systemRow},down,down,down,down,down,down,down,enter`],
     ]
   : widgetPreviews
     ? [
@@ -143,7 +143,6 @@ const captures = weatherIconPreviews
             ['weather-setup', 'home,up,down'],
             ['apps', 'apps,down'],
             ['settings', 'settings'],
-            ['update-card', updateRow],
             ['inputs', 'home,up'],
             ['clock-menu', 'home,up,right,right,enter'],
             ['manage-apps', 'settings,down,down,enter'],
@@ -265,7 +264,6 @@ try {
         webPreviews ? new Date().toISOString() : time,
         '--script',
         script,
-        ...(name === 'update-card' ? ['--test-update-version', '99.0.0'] : []),
         '--frames',
         '90',
         '--screenshot',

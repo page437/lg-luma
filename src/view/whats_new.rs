@@ -1,11 +1,15 @@
 //! Read-only illustrations: navigation belongs to the guide, not the features it shows.
-use super::{Assets, Draw, Language, Rect, Scene, State, Target, TextStyle, WHITE, c, text};
+use super::{
+    Assets, Draw, LG_SLATE, Language, PANEL_RADIUS, Rect, Scene, State, Target, TextStyle, WHITE,
+    c, text,
+};
 use crate::whats_new::{INDICATOR_DURATION, Indicators, SLIDES, Visual, primary_action};
 
 const SCREEN: Rect = Rect::new(0., 0., 1920., 1080.);
 const PICTURE: Rect = Rect::new(752., 196., 1072., 603.);
 const LEFT: f32 = 96.;
 const FOOTER: f32 = 930.;
+const LG_BACKGROUND: u32 = 0x2b2e32;
 
 pub(super) fn scene(
     state: &State,
@@ -14,14 +18,15 @@ pub(super) fn scene(
     indicator_from: Indicators,
     confirming: bool,
 ) -> Scene {
-    let mut out = Scene::new();
+    let mut out = Scene::with_skin(state.preferences.skin);
     out.modal = Some(SCREEN);
-    out.draw.push(Draw::RoundedGradient(
-        SCREEN,
-        0.,
-        c(0x18212c, 1.),
-        c(0x0b0f15, 1.),
-    ));
+    let (top, bottom) = if out.webos() {
+        (LG_SLATE, LG_BACKGROUND)
+    } else {
+        (0x18212c, 0x0b0f15)
+    };
+    out.draw
+        .push(Draw::RoundedGradient(SCREEN, 0., c(top, 1.), c(bottom, 1.)));
     let content = out.draw.len();
     let elapsed = state
         .panel_started
@@ -79,9 +84,9 @@ fn content_page(out: &mut Scene, lang: Language, assets: &Assets, page: usize, d
         assets.lines(value, style, width) as f32 * style.size * style.line_height
     };
     let header = if page == 0 { 78. } else { 0. };
-    let (above, below) = match slide.visual {
-        Visual::SignOff => (212., 208.),
-        _ => (0., 0.),
+    let above = match slide.visual {
+        Visual::SignOff => 212.,
+        _ => 0.,
     };
     let credit_style = text(27., 500, -0.01).leading(1.4);
     let credit_height = credit.map_or(0., |s| height(s, credit_style) + 54.);
@@ -89,7 +94,7 @@ fn content_page(out: &mut Scene, lang: Language, assets: &Assets, page: usize, d
         let h1 = height(title, heading);
         let h2 = body.as_ref().map_or(0., |s| height(s, paragraph) + 30.);
         let h3 = note.as_ref().map_or(0., |s| height(s, hint) + 24.);
-        let total = header + above + h1 + h2 + h3 + credit_height + below;
+        let total = header + above + h1 + h2 + h3 + credit_height;
         if total <= 720. || heading.size <= 44. {
             break (h1, h2, h3, total);
         }
@@ -123,21 +128,16 @@ fn content_page(out: &mut Scene, lang: Language, assets: &Assets, page: usize, d
                 Rect::new(center - 96., y, 192., 192.),
                 WHITE,
             );
-            out.image(
-                assets.path("ui-icons/signature.lvec"),
-                Rect::new(center - 134., y + total - 146., 268., 146.),
-                0.,
-                true,
-            );
         }
         Visual::Screenshot(path) => {
             let frame = Rect {
                 x: PICTURE.x + dx,
                 ..PICTURE
             };
-            out.shadow(frame, 32., 68., 20., 0.38);
-            out.image(assets.path(path), frame, 32., false);
-            out.border(frame, 32., 1.5, c(0xffffff, 0.15));
+            let radius = if out.webos() { PANEL_RADIUS } else { 32. };
+            out.shadow(frame, radius, 68., 20., 0.38);
+            out.image(assets.path(path), frame, radius, false);
+            out.border(frame, radius, 1.5, c(0xffffff, 0.15));
         }
     }
     y += above;
@@ -317,19 +317,27 @@ fn navigation(
         };
         let rect = Rect::new(x, FOOTER - 40., 260., 80.);
         let focused = !confirming && state.focus == target;
-        let color = if focused { c(0x121b24, 1.) } else { WHITE };
-        let fill = if focused {
-            c(0xe5ebf0, 1.)
-        } else {
-            c(0xffffff, 0.09)
+        let color = match (focused, out.webos()) {
+            (true, true) => c(LG_SLATE, 1.),
+            (true, false) => c(0x121b24, 1.),
+            _ => WHITE,
         };
-        out.shape(rect, rect.h / 2., fill);
-        out.border(
-            rect,
-            rect.h / 2.,
-            1.5,
-            c(0xffffff, if focused { 0.75 } else { 0.12 }),
-        );
+        if out.webos() {
+            out.pill(rect, focused, false);
+        } else {
+            let fill = if focused {
+                c(0xe5ebf0, 1.)
+            } else {
+                c(0xffffff, 0.09)
+            };
+            out.shape(rect, rect.h / 2., fill);
+            out.border(
+                rect,
+                rect.h / 2.,
+                1.5,
+                c(0xffffff, if focused { 0.75 } else { 0.12 }),
+            );
+        }
         let mut label = rect.inset(20.);
         if leading_icon {
             label.x += 36.;

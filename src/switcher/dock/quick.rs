@@ -1,4 +1,7 @@
-use super::{Assets, Color, Dock, Draw, Rect, Scene, TextStyle, WHITE, icon, line, view};
+use super::{
+    Assets, Color, Dock, Draw, Rect, Scene, TextStyle, WHITE, font, icon, ink, key_hints, lg, line,
+    view,
+};
 use crate::{
     i18n::Language,
     platform::quick::Control,
@@ -12,6 +15,7 @@ use crate::{
 mod advanced;
 mod paint;
 mod signal;
+pub(super) use paint::focus_surface;
 
 const INK: Color = [0.055, 0.065, 0.08, 1.];
 const BRIGHT: Color = [0.96, 0.97, 0.985, 1.];
@@ -20,13 +24,16 @@ const PAD: f32 = 22.;
 // Anchor both panels to the same bottom edge. The input list grows upward
 // so an inventory reply never moves a control underneath the pointer.
 const BOTTOM: f32 = advanced::FRAME.y + advanced::FRAME.h;
-const CONTROL_HEIGHT: f32 = 566.;
+const CONTROL_HEIGHT: f32 = 610.;
 const CONTROLS: Rect = Rect::new(
     advanced::FRAME.x,
     BOTTOM - CONTROL_HEIGHT,
     514.,
     CONTROL_HEIGHT,
 );
+
+/// The physical right edge of the expanded panel; recent apps can stand beside it.
+pub(super) const WIDE_RIGHT: f32 = advanced::FRAME.x + advanced::FRAME.w;
 
 impl Dock<'_> {
     pub(super) fn input_panel(&self, picker: &Picker) -> Rect {
@@ -39,6 +46,21 @@ impl Dock<'_> {
         y: f32,
         click: bool,
     ) -> (bool, Option<Action>) {
+        if self.beside {
+            // The panel keeps its physical place in every language.
+            let in_menu = self
+                .visible_picker()
+                .is_some_and(|p| Layout::new(1., false).frame(p).contains(x, y));
+            let on_app = self.picker.is_some() && self.card_hit(x, y).is_some();
+            if (in_menu || on_app) && self.cross(in_menu) {
+                let (_, action) = self.pointer_inside(x, y, click);
+                return (true, action);
+            }
+        }
+        self.pointer_inside(x, y, click)
+    }
+
+    fn pointer_inside(&mut self, x: f32, y: f32, click: bool) -> (bool, Option<Action>) {
         if let Some(i) = self.hit(x, y) {
             let changed = self.focus(i, false);
             return (click || changed, if click { self.activate() } else { None });
@@ -85,12 +107,15 @@ impl Layout {
         let p = self.0;
         let (top, height) = match focus {
             Focus::Value(Control::Brightness) => (PAD, 106.),
-            Focus::Value(Control::Picture) => (146., 76.),
-            Focus::Value(Control::Sound) => (222., 76.),
-            Focus::Value(Control::Sleep) => (298., 76.),
-            Focus::ScreenOff => (392., 74.),
-            Focus::Advanced => (478., 66.),
-            Focus::Inputs | Focus::Value(_) => unreachable!("not a fixed quick control"),
+            Focus::Value(Control::Picture) => (146., 68.),
+            Focus::Value(Control::Sound) => (214., 68.),
+            Focus::Value(Control::Sleep) => (282., 68.),
+            Focus::Bluetooth => (350., 68.),
+            Focus::ScreenOff => (436., 74.),
+            Focus::Advanced => (522., 66.),
+            Focus::Apps | Focus::Inputs | Focus::Value(_) => {
+                unreachable!("not a fixed quick control")
+            }
         };
         Rect::new(p.x + PAD, p.y + top, p.w - PAD * 2., height)
     }

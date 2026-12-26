@@ -1405,8 +1405,14 @@ navigation, but actual compositor delivery and background routing must be verifi
 
 The installed `appinfo.json` declares `appCategory: ["home"]`, so
 [Home Chooser](https://github.com/webosbrew/home-chooser/blob/main/docs/launcher-api.md) can select
-Luma under `io.github.page437.luma`. Keep the window full-screen (no `defaultWindowType: "overlay"`):
-Home Chooser uses this distinction for its empty-screen policy. Back must not exit the root Home.
+Luma under `io.github.page437.luma`. Back must not exit the root Home.
+
+`defaultWindowType: "overlay"` with `transparent: true` lets the App Switcher open over a running
+app. Without it webOS 6 expects a full-screen app, drops the current one from the foreground and
+opens the last input about one second later, which closed the switcher again. The launcher's own
+window stays a full-screen card, as SDL sets the type of each window. `spinnerOnLaunch: false`
+keeps LG's spinner from staying over that card. Home Chooser uses this field
+for its empty-screen policy, so this fork is set up through Systemtools instead.
 
 `handlesRelaunch: true` and `nativeLifeCycleInterfaceVersion: 2` match Luma's explicit
 `registerApp` subscription under `io.github.page437.luma`, submitted through SDL/libhelpers' existing
@@ -1690,49 +1696,6 @@ printf '{}\n' > "$preview/preferences.json"
 pnpm dev --test-whats-new --preferences "$preview/preferences.json"
 ```
 
-## Update availability
-
-On interactive desktop or TV startup a separate worker checks
-`https://github.com/ecklf/lg-luma/releases/latest/download/repo.json` once per process automatically.
-**Settings → System → Check again** retries on the same worker, with one request in flight at a time.
-It only reads the `io.github.page437.luma` package/manifest version and compares numeric major/minor/patch
-components with the compiled version. Equal, older, malformed or prerelease versions do not offer
-updates. HTTP is HTTPS-only with bounded redirects, a ten-second timeout, a 256 KiB reply limit and
-no proxy; failures are logged without interrupting launch and the status card offers retry.
-Scripted captures and simulated update previews do not contact GitHub. Interactive desktop checks
-use the same endpoint and worker as TV. The card shows the current version and only reports
-**No newer version found** after a successful check, never while unchecked or offline.
-A newer version shows an **Update available** notice and a **Settings → System** card with both
-versions. Its **Install {version}** button explicitly starts installation on interactive TV runs.
-The bell beside Check or Install toggles **Notifications** (`update_notifications`,
-default on). The paired System page has the same switch. Muting hides the availability notice
-while checks, the status card, installation feedback and the separate What’s new setting stay active.
-The read-only checker never downloads an IPK. A separate installer worker rechecks release metadata,
-requires the exact offered version, and accepts only this project's ARM release assets with a bounded
-size and SHA-256. It downloads into a private random directory and verifies both before handing off
-to `tv/self-update.sh`, detached through Homebrew Channel's root service into a systemd unit.
-The handoff escapes dollar signs for systemd as well as quoting for the
-exec service's shell, so systemd cannot expand the embedded script before `/bin/sh` runs it.
-The installer locks, stages and re-verifies a root-owned copy, waits for installation completion and
-checks the installed version before reopening Luma. Home takeover refreshes from the new package;
-failed reapplication attempts verified LG Home recovery. Atomic attempt-specific results and a log
-persist in `/var/lib/luma-update`. The card displays progress, ignores repeated presses while busy,
-and returns to **Check again** after failure. On restart the installer worker observes an unfinished
-attempt or reports its persisted failure. Desktop and scripted/simulated runs cannot install.
-
-Preview the update card without a network request:
-
-```sh
-cargo run -- --test-update-version 99.0.0 --script settings,down,down,down,down,right
-# Alternatively: LUMA_TEST_UPDATE_VERSION=99.0.0 cargo run
-```
-
-The flag overrides the environment variable and accepts the current or a newer numeric version.
-Use the current version to preview the up-to-date card and **Check again** without HTTP. It is logged as
-a simulated update, stored only in memory, and disables the public feed check even on TV. Open
-**Settings → System** to see it. The install action is rejected locally without HTTP, Luna calls or
-package installation in these previews.
-
 ## Compatibility
 
 Luma's native startup, rendering and app/input discovery have been verified on rooted webOS 26.
@@ -1991,7 +1954,7 @@ copies the static splash from the installed package without reading preferences.
 retain Homebrew Channel as the privilege boundary, executing the installed helper with individually
 quoted arguments. The helper retains bounded file reads, combined stdout/stderr caps, timeouts,
 protected application IDs and completion-based uninstall replies. `luna-send` is still used for
-root-side LS2 operations; Node is no longer required by these helpers or by `tv/self-update.sh`,
+root-side LS2 operations; Node is no longer required by these helpers,
 which reads its two JSON fields with POSIX tools.
 
 `home.sh` retains its explicit confirmation and filesystem lock. Enabling Home copies both that

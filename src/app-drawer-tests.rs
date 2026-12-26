@@ -375,9 +375,17 @@ fn general_groups_drawer_settings_in_a_submenu() {
         .collect();
     assert_eq!(
         settings.iter().map(|(index, _)| *index).collect::<Vec<_>>(),
-        [1, 4, 11, 13, crate::state::APP_SWITCHER_SETTING, 2]
+        [
+            1,
+            4,
+            crate::state::SKIN_SETTING,
+            11,
+            13,
+            crate::state::APP_SWITCHER_SETTING,
+            2
+        ]
     );
-    assert!((settings[3].1 - settings[2].1 - 84.).abs() < 0.001);
+    assert!((settings[4].1 - settings[3].1 - 84.).abs() < 0.001);
     assert!(scene(&state).draw.iter().any(|draw| matches!(draw,
         Draw::Text(label, ..) if label == "App Drawer")));
     state.focus = Target::Setting(13);
@@ -424,7 +432,7 @@ fn app_drawer_picker_saves_only_on_selection_and_restores_its_parent() {
             state.pointer_focus(Target::Setting(13));
         } else {
             state.navigate(Direction::Right);
-            for _ in 0..3 {
+            for _ in 0..4 {
                 state.navigate(Direction::Down);
             }
         }

@@ -211,6 +211,27 @@ impl AppDrawerStyle {
     }
 }
 
+/// Surfaces and focus colors of the whole interface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Skin {
+    #[default]
+    Luma,
+    /// Flat gray panels, light focus and green switches, as in the TV's own settings.
+    Webos,
+}
+
+impl Skin {
+    pub const ALL: [Self; 2] = [Self::Luma, Self::Webos];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Luma => "skinLuma",
+            Self::Webos => "skinWebos",
+        }
+    }
+}
+
 /// Card outline in the app grid.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -222,16 +243,19 @@ pub enum TileShape {
     Oval,
     Wide,
     Portrait,
+    /// App tiles of LG's own Home (webOS 6): 111 px squares, 12 px corners, 15 px apart.
+    Lg,
 }
 
 impl TileShape {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Square,
         Self::Rounded,
         Self::Circle,
         Self::Oval,
         Self::Wide,
         Self::Portrait,
+        Self::Lg,
     ];
 
     pub fn label_key(self) -> &'static str {
@@ -242,13 +266,14 @@ impl TileShape {
             Self::Oval => "tileOval",
             Self::Wide => "tileWide",
             Self::Portrait => "tilePortrait",
+            Self::Lg => "tileLg",
         }
     }
 
     /// Height for a width of 1.
     pub fn aspect(self) -> f32 {
         match self {
-            Self::Square | Self::Rounded | Self::Circle => 1.,
+            Self::Square | Self::Rounded | Self::Circle | Self::Lg => 1.,
             Self::Oval | Self::Wide => {
                 crate::state::HOME_TILE_HEIGHT / crate::state::HOME_TILE_WIDTH
             }
@@ -264,7 +289,58 @@ impl TileShape {
             Self::Circle | Self::Oval => 0.5,
             Self::Wide => 0.15,
             Self::Portrait => 0.12,
+            Self::Lg => 12. / 111.,
         }
+    }
+}
+
+/// Edge that sets the app grid's cards off from a dark wallpaper.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TileEdge {
+    #[default]
+    Off,
+    Line,
+    Glow20,
+    Glow40,
+    Glow60,
+    Glow80,
+    Glow100,
+}
+
+impl TileEdge {
+    pub const ALL: [Self; 7] = [
+        Self::Off,
+        Self::Line,
+        Self::Glow20,
+        Self::Glow40,
+        Self::Glow60,
+        Self::Glow80,
+        Self::Glow100,
+    ];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Off => "stateOff",
+            Self::Line => "tileEdgeLine",
+            Self::Glow20 => "tileEdgeGlow20",
+            Self::Glow40 => "tileEdgeGlow40",
+            Self::Glow60 => "tileEdgeGlow60",
+            Self::Glow80 => "tileEdgeGlow80",
+            Self::Glow100 => "tileEdgeGlow100",
+        }
+    }
+
+    /// Strength of the glow from 0 to 1, or None for the other edges.
+    pub fn glow(self) -> Option<f32> {
+        Some(match self {
+            Self::Off | Self::Line => return None,
+            Self::Glow20 => 0.2,
+            Self::Glow40 => 0.4,
+            Self::Glow60 => 0.6,
+            Self::Glow80 => 0.8,
+            Self::Glow100 => 1.,
+        })
     }
 }
 
@@ -592,7 +668,6 @@ pub struct Preferences {
     #[serde(default)]
     pub whats_new: crate::whats_new::Receipt,
     pub show_whats_new: bool,
-    pub update_notifications: bool,
     #[serde(
         rename = "endpoint_positions",
         skip_serializing_if = "BTreeMap::is_empty"
@@ -621,6 +696,8 @@ pub struct Preferences {
     pub show_drawer_app_names: bool,
     pub tile_size: TileSize,
     pub tile_shape: TileShape,
+    pub tile_edge: TileEdge,
+    pub skin: Skin,
     /// The drawer grid turns opaque at 70% of its motion, which keeps the animation at 60 fps
     /// on webOS 5 TVs; off, it fades in over the whole motion.
     pub smooth_drawer_fade: bool,
@@ -696,7 +773,6 @@ impl Default for Preferences {
         Self {
             whats_new: crate::whats_new::Receipt::fresh(),
             show_whats_new: true,
-            update_notifications: true,
             extra_crypto: vec![],
             extra_stocks: vec![],
             lua_widgets: Default::default(),
@@ -719,6 +795,8 @@ impl Default for Preferences {
             show_drawer_app_names: false,
             tile_size: TileSize::default(),
             tile_shape: TileShape::default(),
+            tile_edge: TileEdge::default(),
+            skin: Skin::default(),
             smooth_drawer_fade: true,
             keyboard_keycode_text: false,
             app_launch_counts: BTreeMap::new(),
