@@ -661,7 +661,7 @@ fn helper_command(operation: &str, arguments: &[String]) -> Result<String, Strin
     Ok(parts.join(" "))
 }
 
-/// Start the watcher that keeps a Stadia controller usable. It outlives this process, and a
+/// Start the watcher that lists connected devices and their batteries. It outlives this process, and a
 /// second one ends at once. Blocking, worker-only: after a cold boot Homebrew Channel comes late.
 pub fn watch_gamepad() {
     let Ok(command) = helper_command("gamepad-watch", &[]) else {

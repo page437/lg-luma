@@ -1193,11 +1193,12 @@ fn header(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) 
     out.control(target, rect, false);
 }
 
-/// A symbol per connected device, with its battery where the device reports one. Only for
-/// information: nothing here takes the focus.
+/// A symbol per connected device, with its battery below where the device reports one. Both
+/// together are centered on the settings button beside them. Only for information: nothing here
+/// takes the focus.
 fn header_devices(out: &mut Scene, state: &State, assets: &Assets, left: f32) {
-    // LG's font is set larger; keep the level as tall as the battery symbol calls for.
-    let style = text(if out.webos() { 17. } else { 20.8 }, 550, -0.01);
+    // As tall as the battery symbol calls for.
+    let style = text(17., 550, -0.01);
     let mut right = 1836. - 64. - 28.;
     let entries: Vec<_> = state
         .devices
@@ -1208,10 +1209,9 @@ fn header_devices(out: &mut Scene, state: &State, assets: &Assets, left: f32) {
                 let width = assets.width(&label, style).ceil() + 1.;
                 (level, label, width)
             });
-            let width = 30.
-                + label
-                    .as_ref()
-                    .map_or(0., |(_, _, width)| 10. + 29. + 8. + width);
+            let width = label
+                .as_ref()
+                .map_or(30., |(_, _, width)| (29. + 6. + width).max(30.));
             (device, label, width)
         })
         .collect();
@@ -1225,24 +1225,24 @@ fn header_devices(out: &mut Scene, state: &State, assets: &Assets, left: f32) {
         })
         .count();
     for (device, label, width) in entries[..fitting].iter().rev() {
-        let mut x = right - width;
+        let x = right - width;
+        let top = if label.is_some() { 54. } else { 65. };
         out.icon(
             assets,
             device.kind.icon(),
-            Rect::new(x, 65., 30., 30.),
+            Rect::new(x + (width - 30.) / 2., top, 30., 30.),
             WHITE,
         );
         if let Some((level, label, width)) = label {
             let color = if *level <= 15 { c(0xff7a66, 1.) } else { WHITE };
-            x += 30. + 10.;
-            out.border(Rect::new(x, 73., 26., 14.), 4., 1.6, c(0xffffff, 0.75));
-            out.shape(Rect::new(x + 27., 77., 2., 6.), 1., c(0xffffff, 0.75));
+            out.border(Rect::new(x, 92., 26., 14.), 4., 1.6, c(0xffffff, 0.75));
+            out.shape(Rect::new(x + 27., 96., 2., 6.), 1., c(0xffffff, 0.75));
             let fill = (20. * f32::from(*level) / 100.).max(2.);
-            out.shape(Rect::new(x + 3., 76., fill, 8.), 1.6, color);
+            out.shape(Rect::new(x + 3., 95., fill, 8.), 1.6, color);
             let height = style.size * style.line_height;
             out.text(
                 label.clone(),
-                Rect::new(x + 29. + 8., 80. - height / 2., *width, height),
+                Rect::new(x + 29. + 6., 99. - height / 2., *width, height),
                 style,
                 color,
                 false,

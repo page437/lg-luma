@@ -25,7 +25,7 @@ Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channe
 
 - **Alle Apps als Kacheln** direkt auf der ersten Seite, ohne Widgets und ohne Favoritenleiste. Namen unter den Kacheln sind abschaltbar
 - **Kopfzeile:** links die HDMI-Eingänge, in der Mitte Uhrzeit und Datum, rechts die angeschlossenen Geräte und die Einstellungen
-- **Angeschlossene Geräte:** Gamepad, Tastatur, Maus, Kopfhörer oder Lautsprecher, Kamera, Drucker und andere Bluetooth-Geräte. Der Akkustand steht dabei, wenn das Gerät ihn über Bluetooth LE meldet. USB-Speicher steht bei den Eingängen
+- **Angeschlossene Geräte:** Gamepad, Tastatur, Maus, Kopfhörer oder Lautsprecher, Kamera, Drucker und andere Bluetooth-Geräte. Der Akkustand steht unter dem Symbol, wenn das Gerät ihn über Bluetooth LE meldet. USB-Speicher steht bei den Eingängen
 - **Reihenfolge:** meistgenutzte Apps zuerst oder alles alphabetisch
 - **App-Liste wird gemerkt:** Die Kacheln stehen sofort da, ohne auf die Antwort des Fernsehers zu warten
 
@@ -68,7 +68,6 @@ Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Me
 
 - Das Menü enthält Eingänge, Helligkeit, Bild- und Tonmodus, Ausschalt-Timer, Bluetooth und „Bildschirm aus“
 - **Bluetooth:** Geräte suchen, koppeln, verbinden, trennen und entfernen, ohne das LG-Menü zu öffnen
-- **Stadia-Controller:** Ist er nach dem Einschalten „verbunden“, aber stumm, verbindet Luma ihn von selbst neu. Das dauert meist unter einer halben Minute
 
 **Sonst**
 
@@ -78,7 +77,7 @@ Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Me
 - **Versionsnummer:** vorne steht die Version des Originals, hinter `p437` die eigene. `3.28.0-p437.170` ist also Fassung 1.7.0 auf dem Stand von Luma 3.28.0
 - Kein eingebauter Updater: Updates kommen über den Homebrew Channel
 
-*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). A short press of EXIT shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, Bluetooth devices can be paired from the menu, and a Stadia controller that connects without sending button presses is reconnected automatically. Pressing Back twice changes between the last two apps. Holding EXIT keeps its usual function, and all other keys stay as LG set them. The version starts with that of the original, followed by this fork's own. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
+*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). A short press of EXIT shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, and Bluetooth devices can be paired from the menu. Pressing Back twice changes between the last two apps. Holding EXIT keeps its usual function, and all other keys stay as LG set them. The version starts with that of the original, followed by this fork's own. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
 
 ## Installation
 
@@ -275,7 +274,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_3.28.0-p437.174_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_3.28.0-p437.176_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -618,7 +617,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_3.28.0-p437.174_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_3.28.0-p437.176_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

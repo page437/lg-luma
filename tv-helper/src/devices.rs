@@ -42,7 +42,7 @@ impl Link {
     fn open(address: &str) -> Option<Self> {
         let payload = json!({"address":address, "subscribe":true});
         let (events, replies) = Events::open("gatt/connect", &payload).ok()?;
-        let (_, reply) = replies.recv_timeout(ANSWER).ok()?;
+        let reply = replies.recv_timeout(ANSWER).ok()?;
         Some(Self {
             _events: events,
             client: client(&reply)?,
@@ -145,6 +145,17 @@ fn usb(sys: &impl System) -> Vec<&'static str> {
     found
 }
 
+/// After a cold boot the service may know a connected device without its GATT services, and
+/// refuses every read until someone asks it to load them. Left alone once they are there.
+fn load_services(address: &str, call: impl Fn(&str, &Value) -> Result<Value>, wait: impl Fn()) {
+    let device = json!({"address":address});
+    let missing = call("gatt/getServices", &device)
+        .is_ok_and(|reply| reply["services"].as_array().is_some_and(Vec::is_empty));
+    if missing && call("gatt/discoverServices", &device).is_ok() {
+        wait();
+    }
+}
+
 fn battery(address: &str, client: &str, call: impl Fn(&Value) -> Result<Value>) -> Option<u8> {
     let uuid = |short: &str| format!("0000{short}-0000-1000-8000-00805f9b34fb");
     let reply = call(&json!({
@@ -181,18 +192,17 @@ impl List {
             .retain(|address, _| self.bluetooth.iter().any(|d| d.address == *address));
     }
 
-    /// Before the watcher connects a controller again: a leftover link must not hold it.
-    pub fn release(&mut self, address: &str) {
-        self.links.remove(address);
-        self.failures.remove(address);
-    }
-
     pub fn read_batteries(&mut self, sys: &impl System) {
         let mut links = std::mem::take(&mut self.links);
         self.read_with(Instant::now(), |address| {
             if !links.contains_key(address) {
                 links.insert(address.to_owned(), Link::open(address)?);
             }
+            load_services(
+                address,
+                |method, payload| system::luna(sys, SERVICE, method, payload),
+                || std::thread::sleep(Duration::from_secs(2)),
+            );
             battery(address, &links[address].client, |payload| {
                 system::luna(sys, SERVICE, "gatt/readCharacteristicValues", payload)
             })
@@ -352,6 +362,30 @@ mod tests {
         assert_eq!(battery("02:00:00:00:00:09", "004", service), None);
         let refused = |_: &Value| Ok(json!({"returnValue":false, "errorCode":173}));
         assert_eq!(battery("f4:34:c7:00:00:01", "004", refused), None);
+    }
+
+    #[test]
+    fn missing_services_are_loaded_once_before_a_read() {
+        for (services, expected) in [
+            (
+                json!([]),
+                vec!["gatt/getServices", "gatt/discoverServices", "wait"],
+            ),
+            (json!([{"service":"180f"}]), vec!["gatt/getServices"]),
+            (Value::Null, vec!["gatt/getServices"]),
+        ] {
+            let calls = std::cell::RefCell::new(Vec::new());
+            load_services(
+                "f4:34:c7:00:00:01",
+                |method, payload| {
+                    assert_eq!(payload["address"], "f4:34:c7:00:00:01");
+                    calls.borrow_mut().push(method.to_owned());
+                    Ok(json!({"returnValue":true, "services":services}))
+                },
+                || calls.borrow_mut().push("wait".into()),
+            );
+            assert_eq!(*calls.borrow(), expected);
+        }
     }
 
     #[test]
