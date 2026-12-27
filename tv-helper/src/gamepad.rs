@@ -25,7 +25,8 @@ use std::{
 pub(crate) const SERVICE: &str = "com.webos.service.bluetooth2";
 const CACHE: &str = "/mnt/lg/cmn_data/btsvc/bluedroid-mtk/rec/bluetooth";
 const LOCK: &str = "/run/luma-gamepad.lock";
-const TRIES: usize = 6;
+/// About every second try works, but seven bad ones in a row were seen too.
+const TRIES: usize = 12;
 
 /// Addresses of Stadia controllers in one status reply: paired ones, and those in use.
 fn controllers(reply: &Value) -> Option<(HashSet<String>, HashSet<String>)> {
@@ -161,10 +162,13 @@ fn repair(
 }
 
 /// One subscription. LG ends it with the process.
-struct Events(Child);
+pub(crate) struct Events(Child);
 
 impl Events {
-    fn open(method: &str, payload: &Value) -> Result<(Self, mpsc::Receiver<(SystemTime, Value)>)> {
+    pub(crate) fn open(
+        method: &str,
+        payload: &Value,
+    ) -> Result<(Self, mpsc::Receiver<(SystemTime, Value)>)> {
         let mut child = Command::new("/usr/bin/luna-send")
             .arg("-i")
             .arg(format!("luna://{SERVICE}/{method}"))
@@ -216,7 +220,12 @@ fn report(result: Result<usize>) -> String {
 pub fn watch(sys: &impl System) -> Result<Value> {
     system::root(sys)?;
     let done = Ok(json!({"returnValue":true}));
-    let lock = File::create(sys.path(Path::new(LOCK))).map_err(|e| e.to_string())?;
+    // Appending keeps the notes of the running instance when a second one starts.
+    let lock = File::options()
+        .create(true)
+        .append(true)
+        .open(sys.path(Path::new(LOCK)))
+        .map_err(|e| e.to_string())?;
     if lock.try_lock().is_err() || !sys.path(Path::new(CACHE)).is_dir() {
         return done;
     }
@@ -247,6 +256,7 @@ pub fn watch(sys: &impl System) -> Result<Value> {
                         back.sort();
                         back.dedup();
                         for address in back {
+                            list.release(&address);
                             let since = away.get(&address).copied();
                             let result = repair(sys, &address, since, |ms| {
                                 thread::sleep(Duration::from_millis(ms));

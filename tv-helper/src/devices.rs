@@ -2,7 +2,7 @@
 //! and USB devices other than storage and input. Home reads one small file.
 use crate::{
     Result,
-    gamepad::SERVICE,
+    gamepad::{Events, SERVICE},
     system::{self, System},
 };
 use serde_json::{Value, json};
@@ -16,7 +16,11 @@ use std::{
 pub const FILE: &str = "/run/luma-devices.json";
 const AGAIN: Duration = Duration::from_secs(600);
 const RETRY: Duration = Duration::from_secs(60);
-const CLIENTS: usize = 16;
+/// LG's Bluetooth service keeps a socket open for every failed read, up to 1024. Then it
+/// answers nobody any more, until the TV restarts. So a device that does not tell its level is asked
+/// only a few times per connection.
+const FAILURES: u32 = 3;
+const ANSWER: Duration = Duration::from_secs(8);
 const LIMIT: usize = 16;
 
 struct Bluetooth {
@@ -26,11 +30,41 @@ struct Bluetooth {
     gatt: bool,
 }
 
+/// An own GATT connection with its client number. The service allows a device only one such
+/// connection while it is there: once closed, the next is refused as "Already connected" until
+/// the device itself comes back. So it stays open as long as the device does.
+struct Link {
+    _events: Events,
+    client: String,
+}
+
+impl Link {
+    fn open(address: &str) -> Option<Self> {
+        let payload = json!({"address":address, "subscribe":true});
+        let (events, replies) = Events::open("gatt/connect", &payload).ok()?;
+        let (_, reply) = replies.recv_timeout(ANSWER).ok()?;
+        Some(Self {
+            _events: events,
+            client: client(&reply)?,
+        })
+    }
+}
+
+fn client(reply: &Value) -> Option<String> {
+    // The service crashes on a client number that is none.
+    let client = reply["clientId"].as_str()?;
+    let number = !client.is_empty() && client.bytes().all(|b| b.is_ascii_digit());
+    (reply["returnValue"] == true && number).then(|| client.to_owned())
+}
+
 #[derive(Default)]
 pub struct List {
     bluetooth: Vec<Bluetooth>,
     /// The last known level and when to ask again.
     batteries: HashMap<String, (Option<u8>, Instant)>,
+    /// Failed reads in a row.
+    failures: HashMap<String, u32>,
+    links: HashMap<String, Link>,
     published: Option<Value>,
 }
 
@@ -111,22 +145,18 @@ fn usb(sys: &impl System) -> Vec<&'static str> {
     found
 }
 
-/// LG's service holds a GATT connection of its own. A read only needs that client's number; a
-/// second connection would end it, and with it every later read.
-fn battery(address: &str, call: impl Fn(&Value) -> Result<Value>) -> Option<u8> {
+fn battery(address: &str, client: &str, call: impl Fn(&Value) -> Result<Value>) -> Option<u8> {
     let uuid = |short: &str| format!("0000{short}-0000-1000-8000-00805f9b34fb");
-    (1..=CLIENTS).find_map(|client| {
-        let reply = call(&json!({
-            "clientId": format!("{client:03}"),
-            "service": uuid("180f"),
-            "characteristics": [uuid("2a19")],
-        }))
-        .ok()?;
-        let own = reply["address"]
-            .as_str()
-            .is_some_and(|a| a.eq_ignore_ascii_case(address));
-        level(&reply).filter(|_| own)
-    })
+    let reply = call(&json!({
+        "clientId": client,
+        "service": uuid("180f"),
+        "characteristics": [uuid("2a19")],
+    }))
+    .ok()?;
+    let own = reply["address"]
+        .as_str()
+        .is_some_and(|a| a.eq_ignore_ascii_case(address));
+    level(&reply).filter(|_| own)
 }
 
 fn level(reply: &Value) -> Option<u8> {
@@ -145,25 +175,42 @@ impl List {
         self.bluetooth = devices;
         self.batteries
             .retain(|address, _| self.bluetooth.iter().any(|d| d.address == *address));
+        self.failures
+            .retain(|address, _| self.bluetooth.iter().any(|d| d.address == *address));
+        self.links
+            .retain(|address, _| self.bluetooth.iter().any(|d| d.address == *address));
+    }
+
+    /// Before the watcher connects a controller again: a leftover link must not hold it.
+    pub fn release(&mut self, address: &str) {
+        self.links.remove(address);
+        self.failures.remove(address);
     }
 
     pub fn read_batteries(&mut self, sys: &impl System) {
+        let mut links = std::mem::take(&mut self.links);
         self.read_with(Instant::now(), |address| {
-            battery(address, |payload| {
+            if !links.contains_key(address) {
+                links.insert(address.to_owned(), Link::open(address)?);
+            }
+            battery(address, &links[address].client, |payload| {
                 system::luna(sys, SERVICE, "gatt/readCharacteristicValues", payload)
             })
         });
+        self.links = links;
     }
 
     /// On connection, then every ten minutes. A failed read keeps the last level and is
-    /// repeated sooner.
-    fn read_with(&mut self, now: Instant, read: impl Fn(&str) -> Option<u8>) {
+    /// repeated sooner, but not for ever.
+    fn read_with(&mut self, now: Instant, mut read: impl FnMut(&str) -> Option<u8>) {
         for device in self.bluetooth.iter().filter(|device| device.gatt) {
             let known = self.batteries.get(&device.address).copied();
-            if known.is_some_and(|(_, next)| now < next) {
+            let failures = self.failures.entry(device.address.clone()).or_default();
+            if *failures >= FAILURES || known.is_some_and(|(_, next)| now < next) {
                 continue;
             }
             let level = read(&device.address);
+            *failures = if level.is_some() { 0 } else { *failures + 1 };
             let next = now + if level.is_some() { AGAIN } else { RETRY };
             let level = level.or(known.and_then(|(level, _)| level));
             self.batteries.insert(device.address.clone(), (level, next));
@@ -263,6 +310,28 @@ mod tests {
     }
 
     #[test]
+    fn a_device_without_a_level_is_not_asked_for_ever() {
+        let mut list = List::default();
+        let reads = Cell::new(0);
+        let start = Instant::now();
+        let ask = |list: &mut List, minutes: std::ops::Range<u32>| {
+            for minute in minutes {
+                list.read_with(start + RETRY * minute, |_| {
+                    reads.set(reads.get() + 1);
+                    None
+                });
+            }
+            reads.replace(0)
+        };
+        list.update(&status(json!(["gatt", "hid"])));
+        assert_eq!(ask(&mut list, 0..600), FAILURES);
+        // Switched off and on again: worth another try.
+        list.update(&status(json!([])));
+        list.update(&status(json!(["gatt", "hid"])));
+        assert_eq!(ask(&mut list, 600..1200), FAILURES);
+    }
+
+    #[test]
     fn only_a_plausible_level_counts() {
         let reply =
             |bytes: Value| json!({"returnValue":true, "values":[{"value":{"bytes":bytes}}]});
@@ -275,18 +344,24 @@ mod tests {
     #[test]
     fn a_battery_belongs_to_the_device_that_answers() {
         let service = |payload: &Value| {
-            let (address, level) = match payload["clientId"].as_str().unwrap() {
-                "002" => ("02:00:00:00:00:09", 80),
-                "004" => ("F4:34:C7:00:00:01", 31),
-                "005" => return Err("timeout".into()),
-                _ => return Ok(json!({"returnValue":false, "errorCode":173})),
-            };
-            Ok(json!({"returnValue":true, "address":address,
-                "values":[{"value":{"bytes":[level]}}]}))
+            assert_eq!(payload["clientId"], "004");
+            Ok(json!({"returnValue":true, "address":"F4:34:C7:00:00:01",
+                "values":[{"value":{"bytes":[31]}}]}))
         };
-        assert_eq!(battery("f4:34:c7:00:00:01", service), Some(31));
-        assert_eq!(battery("02:00:00:00:00:09", service), Some(80));
-        assert_eq!(battery("02:00:00:00:00:0a", service), None);
+        assert_eq!(battery("f4:34:c7:00:00:01", "004", service), Some(31));
+        assert_eq!(battery("02:00:00:00:00:09", "004", service), None);
+        let refused = |_: &Value| Ok(json!({"returnValue":false, "errorCode":173}));
+        assert_eq!(battery("f4:34:c7:00:00:01", "004", refused), None);
+    }
+
+    #[test]
+    fn only_a_number_is_used_as_client() {
+        let reply = |id: &str| json!({"returnValue":true, "clientId":id});
+        assert_eq!(client(&reply("004")).as_deref(), Some("004"));
+        assert_eq!(client(&reply("")), None);
+        assert_eq!(client(&reply("x4")), None);
+        let refused = json!({"errorCode":131, "returnValue":false});
+        assert_eq!(client(&refused), None);
     }
 
     #[test]
@@ -295,7 +370,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let host = Host(root.clone());
         fs::create_dir_all(root.join("run")).unwrap();
-        let mut device = |name: &str, vendor: &str, classes: &[&str]| {
+        let device = |name: &str, vendor: &str, classes: &[&str]| {
             let base = root.join("sys/bus/usb/devices");
             fs::create_dir_all(base.join(name)).unwrap();
             fs::write(base.join(name).join("idVendor"), format!("{vendor}\n")).unwrap();
