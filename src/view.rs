@@ -3027,7 +3027,7 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
                 ),
                 964.,
             ),
-            ("extended by page437 with claude.ai", 990.),
+            ("extended by page437 with assistance from Claude", 990.),
         ] {
             out.text(
                 line,

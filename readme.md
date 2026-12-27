@@ -1,6 +1,6 @@
 # LUMA Apps Only
 
-**This is a fork of [ecklf/lg-luma](https://github.com/ecklf/lg-luma)**, extended by page437 with [claude.ai](https://claude.ai). The launcher itself is the work of ecklf and contributors (MIT).
+**This is a fork of [ecklf/lg-luma](https://github.com/ecklf/lg-luma)**, extended by page437 with assistance from [Claude](https://claude.ai). The launcher itself is the work of ecklf and contributors (MIT).
 
 Eigene Fassung des Luma-Launchers für LG-Fernseher mit Root und Homebrew Channel: alle Apps auf einen Blick, sonst nichts.
 
