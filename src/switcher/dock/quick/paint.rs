@@ -233,7 +233,7 @@ impl Dock<'_> {
         let launch = self.launch_status.filter(|_| self.resting.is_none());
         launch.or_else(|| {
             if self.menu.failed {
-                return Some(lang.t("quickFailed"));
+                return Some(lang.t(self.menu.notice.unwrap_or("quickFailed")));
             }
             let items = self.menu.panel.as_ref()?.items();
             if self.menu.loading() {

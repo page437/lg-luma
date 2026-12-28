@@ -15,6 +15,7 @@ use std::{
 };
 
 pub(crate) const SERVICE: &str = "com.webos.service.bluetooth2";
+const STATUS: &str = "luna://com.webos.service.bluetooth2/device/getStatus";
 /// Only TVs with this Bluetooth stack are known to answer the way the list expects.
 const STACK: &str = "/mnt/lg/cmn_data/btsvc/bluedroid-mtk/rec/bluetooth";
 const LOCK: &str = "/run/luma-gamepad.lock";
@@ -23,17 +24,17 @@ const LOCK: &str = "/run/luma-gamepad.lock";
 pub(crate) struct Events(Child);
 
 impl Events {
-    pub(crate) fn open(method: &str, payload: &Value) -> Result<(Self, mpsc::Receiver<Value>)> {
+    pub(crate) fn open(uri: &str, payload: &Value) -> Result<(Self, mpsc::Receiver<Value>)> {
         let mut child = Command::new("/usr/bin/luna-send")
             .arg("-i")
-            .arg(format!("luna://{SERVICE}/{method}"))
+            .arg(uri)
             .arg(payload.to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .map_err(|e| e.to_string())?;
-        let output = child.stdout.take().ok_or("No Bluetooth status")?;
+        let output = child.stdout.take().ok_or("No status")?;
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(|line| line.ok()) {
@@ -73,11 +74,12 @@ pub fn watch(sys: &impl System) -> Result<Value> {
     if lock.try_lock().is_err() || !sys.path(Path::new(STACK)).is_dir() {
         return done;
     }
+    #[cfg(all(unix, feature = "webos"))]
+    thread::spawn(|| crate::pad::relay(&system::Tv));
     let mut list = crate::devices::List::default();
     let _ = list.publish(sys);
     loop {
-        if let Ok((_events, changes)) = Events::open("device/getStatus", &json!({"subscribe":true}))
-        {
+        if let Ok((_events, changes)) = Events::open(STATUS, &json!({"subscribe":true})) {
             loop {
                 match changes.recv_timeout(Duration::from_secs(5)) {
                     Ok(first) => {

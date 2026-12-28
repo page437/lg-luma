@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+const CONNECT: &str = "luna://com.webos.service.bluetooth2/gatt/connect";
 pub const FILE: &str = "/run/luma-devices.json";
 const AGAIN: Duration = Duration::from_secs(600);
 const RETRY: Duration = Duration::from_secs(60);
@@ -41,7 +42,7 @@ struct Link {
 impl Link {
     fn open(address: &str) -> Option<Self> {
         let payload = json!({"address":address, "subscribe":true});
-        let (events, replies) = Events::open("gatt/connect", &payload).ok()?;
+        let (events, replies) = Events::open(CONNECT, &payload).ok()?;
         let reply = replies.recv_timeout(ANSWER).ok()?;
         Some(Self {
             _events: events,

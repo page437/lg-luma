@@ -67,7 +67,19 @@ Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Me
 | Zurück | alles schließen | wieder zu den Apps |
 
 - Das Menü enthält Eingänge, Helligkeit, Bild- und Tonmodus, Ausschalt-Timer, Bluetooth und „Bildschirm aus“
-- **Bluetooth:** Geräte suchen, koppeln, verbinden, trennen und entfernen, ohne das LG-Menü zu öffnen
+- **Bluetooth:** Geräte suchen, koppeln, verbinden, trennen und entfernen, ohne das LG-Menü zu öffnen. Hängt das Bluetooth des Fernsehers beim Koppeln fest, wird es einmal neu gestartet und der Versuch wiederholt. LG lässt höchstens vier Eingabegeräte zu; sind alle Plätze belegt, erscheint ein Hinweis
+
+**Controller als Fernbedienung**
+
+Ein Bluetooth- oder USB-Controller bedient auch Apps, die nur die Fernbedienung kennen. Spiele und Streaming-Apps mit eigener Controller-Unterstützung bleiben unberührt.
+
+| Controller | Fernbedienung |
+|---|---|
+| Steuerkreuz, linker Stick | Pfeiltasten |
+| A, B | OK, Zurück |
+| X, Y | Blau, Gelb |
+| LB, RB | Rot, Grün |
+| Logo-Taste, Menü-Taste | Startbildschirm. In Spielen mit eigener Controller-Unterstützung nur die Logo-Taste, in Streaming-Diensten keine von beiden |
 
 **Sonst**
 
@@ -77,7 +89,7 @@ Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Me
 - **Versionsnummer:** vorne steht die Version des Originals, hinter `p437` die eigene. `3.28.0-p437.170` ist also Fassung 1.7.0 auf dem Stand von Luma 3.28.0
 - Kein eingebauter Updater: Updates kommen über den Homebrew Channel
 
-*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). A short press of EXIT shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, and Bluetooth devices can be paired from the menu. Pressing Back twice changes between the last two apps. Holding EXIT keeps its usual function, and all other keys stay as LG set them. The version starts with that of the original, followed by this fork's own. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
+*English: This fork opens straight into a grid of all apps, without widgets or a favorites dock. It has four tile sizes, seven tile shapes, an optional glowing tile edge and a design that matches the TV's own settings (webOS 6). A short press of EXIT shows Quick Settings and recent apps together. Connected devices appear in the header with their battery level, and Bluetooth devices can be paired from the menu. A game controller also works in apps made for the remote, and its logo button opens Home. Pressing Back twice changes between the last two apps. Holding EXIT keeps its usual function, and all other keys stay as LG set them. The version starts with that of the original, followed by this fork's own. With the Systemtools app it can be set as the TV's default launcher: about 24 seconds after a cold boot, measured on webOS 6.5.3. Without that setup, the TV starts the LG launcher as usual.*
 
 ## Installation
 
@@ -274,7 +286,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_3.28.0-p437.176_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_3.28.0-p437.179_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -617,7 +629,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_3.28.0-p437.176_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_3.28.0-p437.179_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

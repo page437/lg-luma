@@ -1,6 +1,6 @@
 //! Read-only advanced Information and Network details. Call `info` and `network` on the worker only.
 use super::{
-    bluetooth::{self, Address},
+    bluetooth::{self, Address, Pairing},
     quick,
 };
 use serde_json::{Value, json};
@@ -17,8 +17,7 @@ pub struct Status {
     pub signal: Vec<String>,
     pub network: Option<Network>,
     pub devices: Vec<Device>,
-    /// The code to type on the device being paired.
-    pub code: Option<String>,
+    pub pairing: Pairing,
 }
 
 /// The rows above "Search" and "Open LG Settings" that fit on the Bluetooth page.
@@ -79,7 +78,7 @@ impl Status {
             signal,
             network: None,
             devices: Vec::new(),
-            code: None,
+            pairing: Pairing::default(),
         }
     }
 
@@ -106,7 +105,11 @@ impl Status {
         .unwrap_or_default();
         Self {
             devices,
-            code: pairing.then(bluetooth::code).flatten(),
+            pairing: if pairing {
+                bluetooth::progress()
+            } else {
+                Pairing::default()
+            },
             ..Self::default()
         }
     }
@@ -136,7 +139,7 @@ impl Status {
                 Self::demo_device("Demo Keyboard", 1, true, false),
                 Self::demo_device("Demo Controller", 2, true, true),
             ],
-            code: None,
+            pairing: Pairing::default(),
         }
     }
 

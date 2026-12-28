@@ -66,7 +66,10 @@ impl Command {
             ),
             Self::Bluetooth => (
                 "luna://com.webos.applicationManager/launch",
-                json!({"id":"com.palm.app.settings", "params":{"target":"Bluetooth"}}),
+                // LG's own "Bluetooth" target is the speaker page under Sound. The page for
+                // keyboards and controllers has no name, only this path.
+                json!({"id":"com.palm.app.settings", "params":{"path":
+                    ["General", "DeviceConnection", "ExternalDevice", "ConnectBluetooth"]}}),
             ),
             Self::Write(write) => {
                 let (category, key) = write.target;
@@ -83,6 +86,13 @@ impl Command {
     }
 
     pub fn execute(self) -> Result<(), String> {
+        if matches!(self, Self::Bluetooth) {
+            // LG Settings reads the path only when it starts. If it is not running, this fails.
+            let app = json!({"id":"com.palm.app.settings"});
+            if invoke("luna://com.webos.applicationManager/closeByAppId", &app).is_ok() {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+        }
         let (uri, payload) = self.request();
         // A timeout may mean the TV already applied the change. Never retry it.
         invoke(uri, &payload).map(drop)
@@ -484,6 +494,10 @@ mod tests {
                 "luna://com.webos.applicationManager/launch",
                 json!({"id":"com.palm.app.settings"})
             )
+        );
+        assert_eq!(
+            Command::Bluetooth.request().1["params"],
+            json!({"path":["General", "DeviceConnection", "ExternalDevice", "ConnectBluetooth"]})
         );
     }
 }

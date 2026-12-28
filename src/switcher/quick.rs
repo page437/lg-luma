@@ -44,6 +44,8 @@ pub(super) struct Menu {
     pub choice: Option<usize>,
     pub first: usize,
     pub failed: bool,
+    /// What failed, as a message key, if it was not a setting.
+    pub notice: Option<&'static str>,
     // Keep the last confirmed snapshot until a write succeeds. A held slider
     // can request a newer position, but never builds up a queue of TV calls.
     pending: Option<mpsc::Receiver<Result<Reply, String>>>,
@@ -170,6 +172,7 @@ impl Menu {
                     eprintln!("Quick Settings: {error}");
                     self.brightness = None;
                     self.failed = true;
+                    self.notice = (error == crate::platform::bluetooth::FULL).then_some("btFull");
                 }
             }
         }

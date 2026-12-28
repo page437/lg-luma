@@ -6,6 +6,8 @@ pub mod files;
 pub mod gamepad;
 pub mod home;
 pub mod input;
+#[cfg(all(unix, feature = "webos"))]
+pub mod pad;
 pub mod shortcut;
 #[cfg(unix)]
 pub mod shortcut_setting;

@@ -26,6 +26,8 @@ pub(super) enum Goal {
 
 pub(super) struct Watch {
     pub goal: Goal,
+    /// The TV's Bluetooth was already restarted for this pairing.
+    retried: bool,
     until: Instant,
 }
 
@@ -33,12 +35,14 @@ impl Watch {
     fn new(command: &Command) -> Self {
         let (goal, seconds) = match command {
             Command::Search => (Goal::Search, 12),
-            Command::Pair(a) => (Goal::Paired(a.clone()), 34),
+            Command::Pair(a, _) => (Goal::Paired(a.clone()), 34),
+            Command::Retry(a, _) => (Goal::Paired(a.clone()), 65),
             Command::Connect(a, _) => (Goal::Connected(a.clone()), 15),
             Command::Disconnect(..) | Command::Remove(_) => (Goal::Settled, 2),
         };
         Self {
             goal,
+            retried: matches!(command, Command::Retry(..)),
             until: Instant::now() + Duration::from_secs(seconds),
         }
     }
@@ -87,7 +91,7 @@ impl Menu {
             return;
         };
         if !device.paired {
-            return self.bluetooth(Command::Pair(device.address));
+            return self.bluetooth(Command::Pair(device.address, device.audio));
         }
         let panel = self.panel.as_mut().unwrap();
         let Some(choice) = panel.draft.take() else {
@@ -115,7 +119,7 @@ impl Menu {
             self.queued = Some(command);
             return;
         }
-        let pairing = matches!(command, Command::Pair(_));
+        let pairing = matches!(command, Command::Pair(..) | Command::Retry(..));
         self.start(move || {
             command.execute()?;
             Ok((Snapshot::default(), Some(Status::bluetooth(pairing))))
@@ -133,7 +137,8 @@ impl Menu {
             return self.bluetooth(command);
         }
         let Some(watch) = &self.watch else { return };
-        let devices = &self.panel.as_ref().unwrap().status.devices;
+        let status = &self.panel.as_ref().unwrap().status;
+        let devices = &status.devices;
         let find = |a: &Address| devices.iter().find(|d| d.address == *a);
         let late = Instant::now() >= watch.until;
         match &watch.goal {
@@ -147,6 +152,18 @@ impl Menu {
                     }
                     return;
                 }
+                if status.pairing.refused {
+                    if watch.retried {
+                        self.notice = Some("btPairFailed");
+                        self.failed = true;
+                        self.watch = None;
+                    } else {
+                        let audio = find(a).is_some_and(|d| d.audio);
+                        let command = Command::Retry(a.clone(), audio);
+                        self.bluetooth(command);
+                    }
+                    return;
+                }
             }
             Goal::Connected(a) if find(a).is_some_and(|d| d.connected) => {
                 self.watch = None;
@@ -155,6 +172,7 @@ impl Menu {
             _ => {}
         }
         if late {
+            self.notice = matches!(watch.goal, Goal::Paired(_)).then_some("btPairFailed");
             self.failed = matches!(watch.goal, Goal::Paired(_) | Goal::Connected(_));
             self.watch = None;
             return;
@@ -207,7 +225,10 @@ impl Menu {
                 }
             }
             Command::Remove(a) => devices.retain(|d| d.address != *a),
-            Command::Pair(a) | Command::Connect(a, _) | Command::Disconnect(a, _) => {
+            Command::Pair(a, _)
+            | Command::Retry(a, _)
+            | Command::Connect(a, _)
+            | Command::Disconnect(a, _) => {
                 if let Some(d) = devices.iter_mut().find(|d| d.address == *a) {
                     d.paired = true;
                     d.connected = !matches!(command, Command::Disconnect(..));

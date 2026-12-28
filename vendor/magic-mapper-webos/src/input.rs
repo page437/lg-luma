@@ -47,6 +47,11 @@ fn output(root: &Path, major: u32) -> Result<(fs::File, PathBuf)> {
     }
 }
 
+/// The device that takes remote buttons, for callers that hold them.
+pub fn keys(major: u32) -> Result<fs::File> {
+    output(Path::new("/"), major).map(|(file, _)| file)
+}
+
 pub fn key_event(code: u16, value: i32) -> [u8; 16] {
     let mut event = [0; 16];
     event[8] = 1;

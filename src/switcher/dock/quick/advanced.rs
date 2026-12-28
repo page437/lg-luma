@@ -275,8 +275,12 @@ impl Dock<'_> {
             Item::Device(i) => {
                 let device = status.devices.get(i)?;
                 let key = match self.menu.bluetooth_progress(item) {
-                    Some("webPairing") if status.code.is_some() => {
-                        return Some(format!("{}: {}", lang.t("btCode"), status.code.as_ref()?));
+                    Some("webPairing") if status.pairing.code.is_some() => {
+                        return Some(format!(
+                            "{}: {}",
+                            lang.t("btCode"),
+                            status.pairing.code.as_ref()?
+                        ));
                     }
                     Some(key) => key,
                     None if device.connected => "connected",
