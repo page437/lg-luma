@@ -41,6 +41,39 @@ pub struct Network {
     pub dns: Option<String>,
 }
 
+/// Whether the TV passes its Wi-Fi on through the LAN port. `tv/lan-share.sh` does the work and
+/// keeps the choice as a boot hook, so it also applies before Luma is open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LanShare {
+    pub on: bool,
+    /// The address of the wired device, once it answers.
+    pub device: Option<String>,
+}
+
+impl LanShare {
+    pub fn read() -> Result<Self, String> {
+        super::lan_share("status").and_then(|reply| Self::parse(&reply))
+    }
+
+    pub fn set(on: bool) -> Result<Self, String> {
+        let share = super::lan_share(if on { "on" } else { "off" })
+            .and_then(|reply| Self::parse(&reply))?;
+        (share.on == on)
+            .then_some(share)
+            .ok_or_else(|| "The LAN sharing choice was not saved".into())
+    }
+
+    fn parse(reply: &Value) -> Result<Self, String> {
+        Ok(Self {
+            on: reply["on"].as_bool().ok_or("Invalid LAN sharing reply")?,
+            device: reply["device"]
+                .as_str()
+                .and_then(|text| text.parse::<IpAddr>().ok())
+                .map(|address| address.to_string()),
+        })
+    }
+}
+
 impl Status {
     pub fn info() -> Self {
         let start = Instant::now();
@@ -288,6 +321,21 @@ impl Network {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lan_sharing_needs_a_clear_answer() {
+        let share = |reply| LanShare::parse(&reply);
+        let wired = share(json!({"on":true,"device":"192.0.2.240"})).unwrap();
+        assert_eq!(
+            (wired.on, wired.device.as_deref()),
+            (true, Some("192.0.2.240"))
+        );
+        assert_eq!(
+            share(json!({"on":false,"device":""})).unwrap(),
+            LanShare::default()
+        );
+        assert!(share(json!({"device":""})).is_err());
+    }
 
     #[test]
     fn info_reads_only_requested_keys_and_exact_physical_sources() {

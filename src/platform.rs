@@ -341,6 +341,8 @@ pub enum Request {
     Uninstall(String),
     /// Read (`None`) or change Luma's TV input registration.
     TvInput(Option<bool>),
+    /// Read (`None`) or change whether the TV passes its Wi-Fi on through the LAN port.
+    LanShare(Option<bool>),
 }
 pub enum Response {
     Inventory(Result<(Inventory, Option<String>), String>),
@@ -364,6 +366,10 @@ pub enum Response {
     TvInput {
         request: Option<bool>,
         result: Result<bool, String>,
+    },
+    LanShare {
+        request: Option<bool>,
+        result: Result<status::LanShare, String>,
     },
 }
 
@@ -497,6 +503,7 @@ impl Platform {
         thread::spawn(move || {
             let mut desktop_inventory = preview_inventory().unwrap_or_else(demo_inventory);
             let mut desktop_tv_input = false;
+            let mut desktop_lan_share = status::LanShare::default();
             let mut storage = usb::Storage::default();
             while let Ok(request) = requests.recv() {
                 let response = match request {
@@ -608,6 +615,17 @@ impl Platform {
                             Ok(desktop_tv_input)
                         },
                     },
+                    Request::LanShare(request) => Response::LanShare {
+                        request,
+                        result: if webos {
+                            request.map_or_else(status::LanShare::read, status::LanShare::set)
+                        } else {
+                            if let Some(on) = request {
+                                desktop_lan_share.on = on;
+                            }
+                            Ok(desktop_lan_share.clone())
+                        },
+                    },
                 };
                 if responses.send(response).is_err() {
                     break;
@@ -659,6 +677,13 @@ fn helper_command(operation: &str, arguments: &[String]) -> Result<String, Strin
     let mut parts = vec![quote(&executable.to_string_lossy()), quote(operation)];
     parts.extend(arguments.iter().map(|argument| quote(argument)));
     Ok(parts.join(" "))
+}
+
+/// `operation` is a fixed word for `tv/lan-share.sh`: status, on or off.
+fn lan_share(operation: &str) -> Result<Value, String> {
+    let script = install_dir()?.join("lan-share.sh");
+    let script = script.to_string_lossy().replace('\'', "'\\''");
+    command_reply(&hbchannel_exec(&format!("sh '{script}' {operation}"))?)
 }
 
 /// Start the watcher that lists connected devices and their batteries. It outlives this process, and a

@@ -67,6 +67,7 @@ Ein kurzer Druck auf **EXIT** (Viereck mit Pfeil nach rechts) zeigt links das Me
 | Zurück | alles schließen | wieder zu den Apps |
 
 - Das Menü enthält Eingänge, Helligkeit, Bild- und Tonmodus, Ausschalt-Timer, Bluetooth und „Bildschirm aus“
+- **Internet über LAN-Buchse teilen** (Einstellungen → Kontrollzentrum): reicht das WLAN des Fernsehers über seine Netzwerkbuchse an ein Gerät weiter, zum Beispiel einen Raspberry Pi ohne WLAN. Das Gerät bekommt eine eigene Adresse im Heimnetz, der Schalter zeigt sie an. Die Wahl bleibt gespeichert und gilt nach jedem Einschalten wieder, auch ohne Luma zu öffnen. Führt das Kabel zu einem Router statt zu einem Gerät, teilt der Fernseher nichts
 - **Bluetooth:** Geräte suchen, koppeln, verbinden, trennen und entfernen, ohne das LG-Menü zu öffnen. Hängt das Bluetooth des Fernsehers beim Koppeln fest, wird es einmal neu gestartet und der Versuch wiederholt. LG lässt höchstens vier Eingabegeräte zu; sind alle Plätze belegt, erscheint ein Hinweis
 
 **Controller als Fernbedienung**
@@ -286,7 +287,7 @@ IP address on port **22** as **root**, and install the IPK.
 On your computer, replace `TV_IP` with your TV's IP address and adjust the IPK path if needed:
 
 ```sh
-scp -O dist/io.github.page437.luma_3.28.0-p437.179_arm.ipk root@TV_IP:/tmp/luma.ipk
+scp -O dist/io.github.page437.luma_3.28.0-p437.181_arm.ipk root@TV_IP:/tmp/luma.ipk
 ssh root@TV_IP
 ```
 
@@ -629,7 +630,7 @@ pnpm run package
 ```
 
 Run `pnpm sdk` once per checkout. Set `WEBOS_NDK` only to use a different SDK. The build
-writes `io.github.page437.luma_3.28.0-p437.179_arm.ipk`, checksums and the Homebrew feed to `dist/`.
+writes `io.github.page437.luma_3.28.0-p437.181_arm.ipk`, checksums and the Homebrew feed to `dist/`.
 
 See the [development guide](development.md) for controls, tests, rendering and
 [TV startup diagnostics](development.md#tv-startup-diagnostics). The

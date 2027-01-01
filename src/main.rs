@@ -469,6 +469,7 @@ impl EffectServices<'_> {
                     }
                 }
                 Effect::TvInput(request) => self.platform.send(Request::TvInput(request)),
+                Effect::LanShare(request) => self.platform.send(Request::LanShare(request)),
             }
         }
         true
@@ -1608,6 +1609,7 @@ fn run() -> Result<(), String> {
         state.tick();
         if let Some(effect) = state
             .tv_input_due()
+            .or_else(|| state.lan_share_due())
             .or_else(|| state.button_mapper_due())
             .or_else(|| state.shortcut_due())
         {
@@ -2086,6 +2088,9 @@ fn run() -> Result<(), String> {
                 Response::TvInput { request, result } => {
                     let pending = state.tv_input_response(request, result);
                     running &= services.apply(pending, &mut state);
+                }
+                Response::LanShare { request, result } => {
+                    state.lan_share_response(request, result);
                 }
                 Response::Uninstalled { id, result } => {
                     let pending = state.uninstall_response(id, result);

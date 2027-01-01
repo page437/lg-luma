@@ -10317,6 +10317,28 @@
     "tr": "İnternet",
     "he": "אינטרנט"
   },
+  "advLanShare": {
+    "en": "Share internet via LAN port",
+    "de": "Internet über LAN-Buchse teilen",
+    "es": "Compartir internet por el puerto LAN",
+    "zh": "通过网线接口共享网络",
+    "zh-tw": "透過網路埠分享網路",
+    "pt": "Compartilhar internet pela porta LAN",
+    "it": "Condividi internet dalla porta LAN",
+    "ru": "Раздавать интернет через LAN",
+    "uk": "Роздавати інтернет через LAN",
+    "pl": "Udostępniaj internet przez LAN",
+    "fr": "Partager Internet par le port LAN",
+    "vi": "Chia sẻ internet qua cổng LAN",
+    "nl": "Internet delen via LAN-poort",
+    "sv": "Dela internet via LAN-porten",
+    "cs": "Sdílet internet přes LAN",
+    "ca": "Comparteix internet pel port LAN",
+    "hu": "Internet megosztása a LAN-porton",
+    "bg": "Споделяне на интернет през LAN",
+    "tr": "İnterneti LAN bağlantı noktasından paylaş",
+    "he": "שיתוף אינטרנט דרך יציאת LAN"
+  },
   "advWakeOnLan": {
     "en": "Wake on LAN",
     "de": "Wake on LAN",

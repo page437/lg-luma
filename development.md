@@ -903,6 +903,10 @@ only on reads with valid per-key values and descriptions. The TV’s range, step
 and wire type constrain each write. Game Optimizer uses its own picture keys. Two-point gains
 and offsets are enabled only when the TV reports that method. Mode changes refresh the page.
 Network shows connection details and Wake on LAN, not a password editor or Wi-Fi setup flow.
+LAN sharing (Settings → Control Center, `tv/lan-share.sh on|off|status`) gives one wired device its own home-network address
+through proxy ARP. The boot hook `67-luma-lan` is the saved choice; no Luma preference duplicates it.
+It is TV-only, like the other controls that act on the TV's hardware: switching it from a paired
+device could cut off that device's own route.
 Network and device details stay in the native session and are not added to the companion API.
 
 After webOS confirms removal, the card shrinks in place behind its neighbors in all three styles.

@@ -102,7 +102,7 @@ await fs.copyFile(
 await fs.copyFile(path.join(root, 'tv/autostart.sh'), path.join(stage, 'autostart.sh'));
 await fs.copyFile(path.join(out, 'assets/splash.png'), path.join(stage, 'splash.png'));
 await fs.chmod(path.join(stage, 'autostart.sh'), 0o755);
-for (const file of ['home.sh', 'luma-helper', 'home-filter.js']) {
+for (const file of ['home.sh', 'lan-share.sh', 'luma-helper', 'home-filter.js']) {
   await fs.copyFile(
     path.join(
       root,

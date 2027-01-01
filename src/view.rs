@@ -4091,6 +4091,25 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets, now: Offset
                     .chevron(true)
                     .draw(out, state, assets);
             }
+            let share = &state.lan_share;
+            let value = match &share.known {
+                _ if share.changing => "…".to_owned(),
+                // The address tells how to reach the wired device.
+                Some(share) if share.on => match &share.device {
+                    Some(address) => format!("{} · {address}", language.t("stateOn")),
+                    None => language.t("stateOn").to_owned(),
+                },
+                Some(_) => language.t("stateOff").to_owned(),
+                None => "…".to_owned(),
+            };
+            Row::setting(
+                Target::LanShareToggle,
+                164.8 + 2. * 84. - s,
+                language.t("advLanShare"),
+            )
+            .icon(Some("link"))
+            .value(Some(&value))
+            .draw(out, state, assets);
         }
         crate::state::REMOTE_SECTION => button_mapper(out, state, assets),
         SYSTEM_SECTION => {

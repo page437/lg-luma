@@ -35,6 +35,52 @@ fn control_center_groups_pairing_and_wifi_and_restores_the_parent() {
 }
 
 #[test]
+fn lan_sharing_is_read_on_its_page_and_toggles_with_ok() {
+    use crate::platform::status::LanShare;
+    let share = |on, device: Option<&str>| {
+        Ok(LanShare {
+            on,
+            device: device.map(Into::into),
+        })
+    };
+    let shows = |state: &State, wanted: &str| {
+        scene(state).draw.iter().any(
+            |draw| matches!(draw, crate::renderer::Draw::Text(label, ..) if label.contains(wanted)),
+        )
+    };
+    let mut state = ready();
+    assert_eq!(state.lan_share_due(), None);
+    state.open(2);
+    state.pointer_focus(Target::Sidebar(CONTROL_CENTER_SECTION));
+    state.activate();
+    assert_eq!(state.lan_share_due(), Some(Effect::LanShare(None)));
+    assert_eq!(state.lan_share_due(), None, "one read at a time");
+    state.lan_share_response(None, share(false, None));
+    assert_eq!(state.lan_share_due(), None, "not again at once");
+    state.navigate(Direction::Down);
+    state.navigate(Direction::Down);
+    assert_eq!(state.focus, Target::LanShareToggle);
+    assert_eq!(state.activate(), vec![Effect::LanShare(Some(true))]);
+    assert!(state.activate().is_empty(), "waits for the TV");
+    state.lan_share_response(None, share(false, None));
+    assert!(
+        state.lan_share.changing,
+        "an older read does not end the change"
+    );
+    state.lan_share_response(Some(true), share(true, Some("192.0.2.240")));
+    assert!(shows(&state, "192.0.2.240"));
+    assert_eq!(state.activate(), vec![Effect::LanShare(Some(false))]);
+    state.lan_share_response(Some(false), Err("no root".into()));
+    assert!(state.notice.is_some());
+    assert!(
+        state.lan_share.known.as_ref().unwrap().on,
+        "still as before"
+    );
+    state.navigate(Direction::Left);
+    assert!(matches!(state.focus, Target::Sidebar(_)));
+}
+
+#[test]
 fn enabled_control_center_tiles_support_remote_pointer_and_stable_geometry() {
     for (pairing, wifi) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut state = ready();

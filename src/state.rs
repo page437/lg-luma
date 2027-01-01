@@ -100,6 +100,18 @@ pub fn unix_now() -> u64 {
         .as_secs()
 }
 
+/// Settings › Control Center: the TV passes its Wi-Fi on through the LAN port. The TV keeps the
+/// choice, so it is read while the page shows, also because the wired device comes and goes.
+#[derive(Clone, Debug, Default)]
+pub struct LanShare {
+    /// `None` until the first answer, or if the TV could not tell.
+    pub known: Option<crate::platform::status::LanShare>,
+    pub busy: bool,
+    /// The choice that is being applied, shown at once as waiting.
+    pub changing: bool,
+    read: Option<Instant>,
+}
+
 /// Whether LG lists Luma as a TV input. Read once when the System section first shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum TvInput {
@@ -134,6 +146,7 @@ pub enum Target {
     PairingShortcut,
     GuestWifiShortcut,
     GuestWifiSettings,
+    LanShareToggle,
     GuestWifiToggle,
     GuestWifiSsid,
     GuestWifiPassword,
@@ -431,6 +444,8 @@ pub enum Effect {
     Shortcut(String),
     /// Read (`None`) or change Luma's TV input registration.
     TvInput(Option<bool>),
+    /// Read (`None`) or change whether the TV passes its Wi-Fi on through the LAN port.
+    LanShare(Option<bool>),
 }
 
 pub const KEYS: [&str; 40] = [
@@ -514,6 +529,7 @@ pub struct State {
     pub buttons: crate::button_mapper::Session,
     pub web_buttons: crate::button_mapper::Session,
     pub tv_input: TvInput,
+    pub lan_share: LanShare,
     /// Runtime-only clock format read from the TV; never written to preferences.
     pub tv_hour_24: Option<bool>,
     /// True while waiting for an initial async TV clock fallback read (before timeout).
@@ -600,6 +616,7 @@ impl State {
             buttons: Default::default(),
             web_buttons: Default::default(),
             tv_input: TvInput::Unknown,
+            lan_share: LanShare::default(),
             tv_hour_24: None,
             tv_clock_pending: false,
         }
@@ -1750,6 +1767,7 @@ impl State {
             target,
             Target::Setting(WEB_ACCESS_SETTING)
                 | Target::GuestWifiSettings
+                | Target::LanShareToggle
                 | Target::GuestWifiShortcut
                 | Target::GuestWifiToggle
                 | Target::GuestWifiSsid
@@ -2972,6 +2990,7 @@ impl State {
                 Target::TileEditor
                     | Target::Tile(_)
                     | Target::GuestWifiSettings
+                    | Target::LanShareToggle
                     | Target::GuestWifiToggle
                     | Target::GuestWifiSsid
                     | Target::GuestWifiPassword
@@ -3586,6 +3605,63 @@ impl State {
         self.tv_input = TvInput::Busy;
         self.dirty = true;
         Some(Effect::TvInput(None))
+    }
+
+    /// While the Control Center page shows, read the LAN sharing now and then.
+    pub fn lan_share_due(&mut self) -> Option<Effect> {
+        if self.page != Page::Settings
+            || self.section != CONTROL_CENTER_SECTION
+            || self.subpage.is_some()
+            || self.lan_share.busy
+            || self
+                .lan_share
+                .read
+                .is_some_and(|read| read.elapsed() < Duration::from_secs(5))
+        {
+            return None;
+        }
+        self.lan_share.busy = true;
+        self.lan_share.read = Some(Instant::now());
+        Some(Effect::LanShare(None))
+    }
+
+    fn toggle_lan_share(&mut self) -> Vec<Effect> {
+        if self.lan_share.changing {
+            return vec![];
+        }
+        let on = self.lan_share.known.as_ref().is_some_and(|share| share.on);
+        self.lan_share.busy = true;
+        self.lan_share.changing = true;
+        self.dirty = true;
+        vec![Effect::LanShare(Some(!on))]
+    }
+
+    pub fn lan_share_response(
+        &mut self,
+        request: Option<bool>,
+        result: Result<crate::platform::status::LanShare, String>,
+    ) {
+        // A read that was already under way says nothing about the change after it.
+        if request.is_none() && self.lan_share.changing {
+            return;
+        }
+        self.lan_share.busy = false;
+        self.lan_share.changing = false;
+        match result {
+            Ok(share) => {
+                self.dirty |= request.is_some() || self.lan_share.known.as_ref() != Some(&share);
+                self.lan_share.known = Some(share);
+            }
+            Err(error) => {
+                eprintln!("Luma LAN sharing: {error}");
+                self.dirty = true;
+                if request.is_some() {
+                    self.notify(self.preferences.language.t("quickFailed"));
+                } else {
+                    self.lan_share.known = None;
+                }
+            }
+        }
     }
 
     /// Adds or removes Luma from LG's input list, as the System row and the web page do.
@@ -4634,6 +4710,7 @@ impl State {
                 self.subpage = Some(Subpage::GuestWifi);
                 self.focus = Target::GuestWifiToggle;
             }
+            Target::LanShareToggle => return self.toggle_lan_share(),
             Target::GuestWifiToggle => {
                 self.preferences.guest_wifi = !self.preferences.guest_wifi;
                 return vec![Effect::Save];
